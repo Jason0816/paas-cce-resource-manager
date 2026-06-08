@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dprm-backend
+  labels:
+    app: dprm-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dprm-backend
+  template:
+    metadata:
+      labels:
+        app: dprm-backend
+    spec:
+      containers:
+        - name: backend
+          image: dprm-backend:latest
+          ports:
+            - containerPort: 8000
+          env:
+            - name: HUAWEI_AK
+              valueFrom:
+                secretKeyRef:
+                  name: dprm-secrets
+                  key: huawei-ak
+                  optional: true
+            - name: HUAWEI_SK
+              valueFrom:
+                secretKeyRef:
+                  name: dprm-secrets
+                  key: huawei-sk
+                  optional: true
+            - name: HUAWEI_PROJECT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: dprm-secrets
+                  key: huawei-project-id
+                  optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          livenessProbe:
+            httpGet:
+              path: /docs
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /docs
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: dprm-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dprm-backend
+spec:
+  selector:
+    app: dprm-backend
+  ports:
+    - port: 8000
+      targetPort: 8000
+  type: ClusterIP

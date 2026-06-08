@@ -1,0 +1,27 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    container_name: dprm-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - backend-data:/app
+    environment:
+      - HUAWEI_AK=${HUAWEI_AK:-}
+      - HUAWEI_SK=${HUAWEI_SK:-}
+      - HUAWEI_PROJECT_ID=${HUAWEI_PROJECT_ID:-}
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: dprm-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  backend-data:

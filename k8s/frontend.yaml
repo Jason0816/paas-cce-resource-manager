@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dprm-frontend
+  labels:
+    app: dprm-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dprm-frontend
+  template:
+    metadata:
+      labels:
+        app: dprm-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: dprm-frontend:latest
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dprm-frontend
+spec:
+  selector:
+    app: dprm-frontend
+  ports:
+    - port: 80
+      targetPort: 80
+  type: ClusterIP

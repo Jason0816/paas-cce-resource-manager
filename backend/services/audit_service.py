@@ -1,0 +1,52 @@
+"""审计日志服务"""
+
+from datetime import datetime
+from sqlalchemy.orm import Session
+from sqlalchemy import func
+from models.audit_log import AuditLog
+
+
+def log_operation(db: Session, operation: str, target_type: str, target_id: int | None = None, detail: str | None = None):
+    """记录审计日志"""
+    log = AuditLog(operation=operation, target_type=target_type, target_id=target_id, detail=detail)
+    db.add(log)
+    db.commit()
+
+
+def get_logs(
+    db: Session,
+    page: int = 1,
+    page_size: int = 20,
+    operation: str | None = None,
+    target_type: str | None = None,
+    start_time: str | None = None,
+    end_time: str | None = None,
+):
+    """分页查询审计日志"""
+    query = db.query(AuditLog)
+    if operation:
+        query = query.filter(AuditLog.operation == operation)
+    if target_type:
+        query = query.filter(AuditLog.target_type == target_type)
+    if start_time:
+        try:
+            dt = datetime.fromisoformat(start_time)
+            query = query.filter(AuditLog.timestamp >= dt)
+        except ValueError:
+            pass
+    if end_time:
+        try:
+            dt = datetime.fromisoformat(end_time)
+            query = query.filter(AuditLog.timestamp <= dt)
+        except ValueError:
+            pass
+    query = query.order_by(AuditLog.timestamp.desc())
+    total = query.count()
+    items = query.offset((page - 1) * page_size).limit(page_size).all()
+    return {"items": items, "total": total, "page": page, "page_size": page_size}
+
+
+def get_audit_stats(db: Session):
+    """获取审计日志统计：按操作类型计数"""
+    stats = db.query(AuditLog.operation, func.count(AuditLog.id)).group_by(AuditLog.operation).all()
+    return [{"operation": op, "count": cnt} for op, cnt in stats]
