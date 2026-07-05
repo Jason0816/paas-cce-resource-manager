@@ -3,6 +3,7 @@ import { Card, Upload, Select, Button, Radio, message, Result, Space, Row, Col, 
 import { UploadOutlined, DownloadOutlined, EyeOutlined, DiffOutlined, FileAddOutlined } from '@ant-design/icons';
 import { importExportApi, ImportDiffResult } from '../../api/importExport';
 import { ImportResult } from '../../types';
+import PageHeader from '../../components/PageHeader';
 
 const MODULE_OPTIONS = [
   { label: '规格库', value: 'specs' },
@@ -216,6 +217,10 @@ const ImportExportPage: React.FC = () => {
 
   return (
     <div>
+      <PageHeader
+        title="导入导出"
+        description="导出数据至 Excel/JSON/CSV 格式，或从文件导入数据"
+      />
       <Row gutter={16}>
         <Col span={12}>
           <Card title="数据导出">
@@ -329,8 +334,8 @@ const ImportExportPage: React.FC = () => {
         <Card title="差异对比结果" style={{ marginTop: 16 }}>
           <Row gutter={12} style={{ marginBottom: 16 }}>
             <Col span={6}>
-              <Card size="small" style={{ borderColor: '#52c41a' }}>
-                <Statistic title="新增" value={diffData.new_count} valueStyle={{ color: '#52c41a', fontSize: 24 }} />
+              <Card size="small" style={{ borderColor: '#389E0D' }}>
+                <Statistic title="新增" value={diffData.new_count} valueStyle={{ color: '#389E0D', fontSize: 24 }} />
               </Card>
             </Col>
             <Col span={6}>
@@ -339,8 +344,8 @@ const ImportExportPage: React.FC = () => {
               </Card>
             </Col>
             <Col span={6}>
-              <Card size="small" style={{ borderColor: '#1890ff' }}>
-                <Statistic title="无变化" value={diffData.unchanged_count} valueStyle={{ color: '#1890ff', fontSize: 24 }} />
+              <Card size="small" style={{ borderColor: '#1476FF' }}>
+                <Statistic title="无变化" value={diffData.unchanged_count} valueStyle={{ color: '#1476FF', fontSize: 24 }} />
               </Card>
             </Col>
             <Col span={6}>
@@ -367,7 +372,7 @@ const ImportExportPage: React.FC = () => {
                       ]}
                       pagination={{ pageSize: 10 }}
                     />
-                  ) : <div style={{ color: '#999', padding: 16, textAlign: 'center' }}>无新增记录</div>,
+                  ) : <div style={{ color: '#8C8C8C', padding: 16, textAlign: 'center' }}>无新增记录</div>,
                 },
                 {
                   key: 'changed',
@@ -384,7 +389,7 @@ const ImportExportPage: React.FC = () => {
                           render: (_: any, r: any) => (
                             <Space wrap size={[2, 2]}>
                               {Object.entries(r.changes as Record<string, { old: any; new: any }>).map(([field, v]) => (
-                                <Tag key={field}>{field}: {String(v.old)} → <span style={{ color: '#1890ff' }}>{String(v.new)}</span></Tag>
+                                <Tag key={field}>{field}: {String(v.old)} → <span style={{ color: '#1476FF' }}>{String(v.new)}</span></Tag>
                               ))}
                             </Space>
                           ),
@@ -392,7 +397,7 @@ const ImportExportPage: React.FC = () => {
                       ]}
                       pagination={{ pageSize: 10 }}
                     />
-                  ) : <div style={{ color: '#999', padding: 16, textAlign: 'center' }}>无变更记录</div>,
+                  ) : <div style={{ color: '#8C8C8C', padding: 16, textAlign: 'center' }}>无变更记录</div>,
                 },
                 {
                   key: 'unchanged',
@@ -407,7 +412,7 @@ const ImportExportPage: React.FC = () => {
                       ]}
                       pagination={{ pageSize: 10 }}
                     />
-                  ) : <div style={{ color: '#999', padding: 16, textAlign: 'center' }}>无重复记录</div>,
+                  ) : <div style={{ color: '#8C8C8C', padding: 16, textAlign: 'center' }}>无重复记录</div>,
                 },
               ]}
             />

@@ -11,6 +11,7 @@ import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useTreeWidth } from '../../hooks/useTreeWidth';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
+import PageHeader from '../../components/PageHeader';
 import type { ColumnsType } from 'antd/es/table';
 
 const BusinessList: React.FC = () => {
@@ -546,7 +547,7 @@ const BusinessList: React.FC = () => {
   };
 
   const reqColumns: ColumnsType<BusinessRequirement> = [
-    { title: '规格', dataIndex: 'spec', key: 'spec', width: 150, render: (s: string) => <span style={{ color: '#1890ff' }}>{s}</span> },
+    { title: '规格', dataIndex: 'spec', key: 'spec', width: 150, render: (s: string) => <span style={{ color: '#1476FF' }}>{s}</span> },
     { title: '数量', dataIndex: 'quantity', key: 'quantity', width: 80 },
     { title: '目标日期', dataIndex: 'target_date', key: 'target_date', width: 120, render: (d: string) => d || '-' },
     {
@@ -567,7 +568,7 @@ const BusinessList: React.FC = () => {
   ];
 
   const rateColumns: ColumnsType<ProductionResourceRate> = [
-    { title: '规格', dataIndex: 'spec', key: 'spec', width: 150, render: (s: string) => <span style={{ color: '#1890ff' }}>{s}</span> },
+    { title: '规格', dataIndex: 'spec', key: 'spec', width: 150, render: (s: string) => <span style={{ color: '#1476FF' }}>{s}</span> },
     { title: '日产量/台', dataIndex: 'output_per_unit_per_day', key: 'output_per_unit_per_day', width: 120 },
     { title: '单位类型', dataIndex: 'unit_type', key: 'unit_type', width: 100 },
     { title: '备注', dataIndex: 'remark', key: 'remark', ellipsis: true, render: (r: string | null) => r || '-' },
@@ -606,8 +607,13 @@ const BusinessList: React.FC = () => {
   };
 
   return (
+    <div>
+    <PageHeader
+      title="业务管理"
+      description="管理业务线、子流程及其资源需求与产量关系"
+    />
     <div style={{ display: 'flex', height: '100%' }}>
-      <div style={{ width: treeWidth, flexShrink: 0, borderRight: '1px solid #f0f0f0', paddingRight: 16, overflow: 'auto' }}>
+      <div style={{ width: treeWidth, flexShrink: 0, borderRight: '1px solid #E8E8E8', paddingRight: 16, overflow: 'auto' }}>
         <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <strong>业务目录</strong>
           <Button type="primary" size="small" icon={<PlusOutlined />} onClick={handleAdd}>添加</Button>
@@ -628,7 +634,7 @@ const BusinessList: React.FC = () => {
       <div
         style={{ width: 4, cursor: 'col-resize', background: 'transparent', flexShrink: 0, transition: 'background 0.2s' }}
         onMouseDown={startDrag}
-        onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.background = '#1890ff'; }}
+        onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.background = '#1476FF'; }}
         onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.background = 'transparent'; }}
       />
 
@@ -844,7 +850,7 @@ const BusinessList: React.FC = () => {
                                 <Button type="primary" icon={<CalculatorOutlined />} onClick={handleCalculate} block>计算</Button>
                                 {calcResult !== null && (
                                   <div>
-                                    <div style={{ fontSize: 14, marginBottom: 8 }}>计算结果：需要 <strong style={{ color: '#1890ff' }}>{calcResult}</strong> 台</div>
+                                    <div style={{ fontSize: 14, marginBottom: 8 }}>计算结果：需要 <strong style={{ color: '#1476FF' }}>{calcResult}</strong> 台</div>
                                     <Button type="primary" onClick={handleGenerateCalcReq} block>生成需求</Button>
                                   </div>
                                 )}
@@ -865,7 +871,7 @@ const BusinessList: React.FC = () => {
           </Card>
         )}
 
-        {!selectedBusiness && <div style={{ padding: 40, textAlign: 'center', color: '#999' }}>请从左侧目录选择业务或子流程</div>}
+        {!selectedBusiness && <div style={{ padding: 40, textAlign: 'center', color: '#8C8C8C' }}>请从左侧目录选择业务或子流程</div>}
       </div>
 
       <Modal title={editingBiz ? '编辑业务' : '添加业务'} open={modalOpen} onOk={handleSubmit} onCancel={() => setModalOpen(false)}>
@@ -970,7 +976,7 @@ const BusinessList: React.FC = () => {
               value={batchSelectedSpIds}
               onChange={(vals) => setBatchSelectedSpIds(vals as number[])}
             />
-            <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>
+            <div style={{ fontSize: 11, color: '#8C8C8C', marginTop: 4 }}>
               已选 {batchSelectedSpIds.length} 个子流程
             </div>
           </Form.Item>
@@ -1005,6 +1011,7 @@ const BusinessList: React.FC = () => {
           />
         </Form>
       </Modal>
+    </div>
     </div>
   );
 };

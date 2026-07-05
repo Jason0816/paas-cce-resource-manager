@@ -3,6 +3,7 @@ import { Table, Button, Select, Popconfirm, message, Space, Tag } from 'antd';
 import { UndoOutlined, DeleteOutlined } from '@ant-design/icons';
 import { trashApi } from '../../api/trash';
 import EmptyGuide from '../../components/EmptyGuide';
+import PageHeader from '../../components/PageHeader';
 import { TrashItem } from '../../types';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import type { ColumnsType } from 'antd/es/table';
@@ -83,21 +84,25 @@ const TrashPage: React.FC = () => {
 
   return (
     <div>
-      <div style={{ marginBottom: 16 }}>
-        <Select
-          style={{ width: 200 }}
-          placeholder="筛选实体类型"
-          allowClear
-          value={typeFilter}
-          onChange={handleFilterChange}
-          options={[
-            { label: '全部', value: undefined },
-            { label: '业务', value: 'business' },
-            { label: '子流程', value: 'sub_process' },
-            { label: '需求', value: 'requirement' },
-          ]}
-        />
-      </div>
+      <PageHeader
+        title="回收站"
+        description="已删除的业务、子流程和需求，支持恢复或永久删除"
+        extra={
+          <Select
+            style={{ width: 200 }}
+            placeholder="筛选实体类型"
+            allowClear
+            value={typeFilter}
+            onChange={handleFilterChange}
+            options={[
+              { label: '全部', value: undefined },
+              { label: '业务', value: 'business' },
+              { label: '子流程', value: 'sub_process' },
+              { label: '需求', value: 'requirement' },
+            ]}
+          />
+        }
+      />
       <Table
         rowKey={(r) => `${r.entity_type}-${r.id}`}
         columns={resizableColumns}

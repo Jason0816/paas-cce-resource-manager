@@ -6,6 +6,7 @@ import { regionApi } from '../../api/regions';
 import { Supply, SupplyCreate, SupplyUpdate, Region, SupplyImpactPreviewItem } from '../../types';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import RegionGuide from '../../components/RegionGuide';
+import PageHeader from '../../components/PageHeader';
 import { useRegion } from '../../contexts/RegionContext';
 import dayjs from 'dayjs';
 import type { ColumnsType } from 'antd/es/table';
@@ -192,7 +193,14 @@ const SupplyList: React.FC = () => {
   return (
     <RegionGuide selectedRegionId={selectedRegionId}>
     <div>
-      <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <PageHeader
+        title="供应管理"
+        description="管理可供应资源，预览新增供应对业务缺口的影响"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增供应</Button>
+        }
+      />
+      <div className="huawei-filter-bar" style={{ display: 'flex', alignItems: 'center' }}>
         <Select
           style={{ width: 200 }}
           placeholder="按Region过滤"
@@ -201,7 +209,6 @@ const SupplyList: React.FC = () => {
           onChange={(v) => { setRegionFilter(v); setPage(1); }}
           options={regions.map((r) => ({ label: r.name, value: r.id }))}
         />
-        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增供应</Button>
       </div>
 
       <Table

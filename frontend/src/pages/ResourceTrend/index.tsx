@@ -2,12 +2,13 @@
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
-  Select, DatePicker, Card, Spin, Empty, Space, Typography, Alert, Button,
+  Select, DatePicker, Card, Spin, Empty, Space, Alert, Button,
   Segmented, Table,
 } from 'antd';
 import { ReloadOutlined, LineChartOutlined, TableOutlined, DownloadOutlined } from '@ant-design/icons';
 import ReactECharts from 'echarts-for-react';
 import { syncHistoryApi } from '../../api/syncHistory';
+import PageHeader from '../../components/PageHeader';
 import { useRegion } from '../../contexts/RegionContext';
 import { useResizableColumns, resizableComponents } from '../../hooks/useResizableColumns';
 import type {
@@ -18,7 +19,6 @@ import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import type { ColumnsType } from 'antd/es/table';
 
-const { Title } = Typography;
 const { RangePicker } = DatePicker;
 
 const DIMENSION_OPTIONS: { label: string; value: TrendDimension }[] = [
@@ -34,9 +34,10 @@ const REGION_METRICS = [
 ];
 
 const LINE_COLORS = [
-  '#1890ff', '#52c41a', '#fa8c16', '#ff4d4f', '#722ed1',
-  '#13c2c2', '#eb2f96', '#faad14', '#2f54eb', '#a0d911',
-  '#f759ab', '#5b8c00', '#08979c', '#d4380d', '#391085',
+  '#1476FF', '#389E0D', '#FA8C16', '#722ED1',
+  '#EB2F96', '#13C2C2', '#2F54EB', '#DE504E',
+  '#F759AB', '#5B8C00', '#08979C', '#D4380D', '#391085',
+  '#1E9FFF', '#FADB14',
 ];
 
 // ════════════════════════════════════════════════════════════
@@ -412,16 +413,16 @@ const ResourceTrend: React.FC = () => {
 
   return (
     <div>
-      <Title level={4} style={{ marginBottom: 16 }}>
-        <LineChartOutlined style={{ marginRight: 8 }} />
-        资源变化趋势
-      </Title>
+      <PageHeader
+        title="资源变化趋势"
+        description="按区域、节点池或业务维度查看资源数量随时间的变化趋势"
+      />
 
       {/* ── 筛选栏 ── */}
       <Card size="small" style={{ marginBottom: 16 }}>
         <Space wrap size="middle" style={{ width: '100%', justifyContent: 'space-between' }}>
           <Space wrap size="middle">
-            <span style={{ fontSize: 13, color: '#666' }}>维度：</span>
+            <span style={{ fontSize: 13, color: '#8C8C8C' }}>维度：</span>
             <Segmented
               value={dimension}
               onChange={(val) => setDimension(val as TrendDimension)}
@@ -430,12 +431,12 @@ const ResourceTrend: React.FC = () => {
 
             {dimension === 'region' && (
               <>
-                <span style={{ fontSize: 13, color: '#666' }}>指标：</span>
+                <span style={{ fontSize: 13, color: '#8C8C8C' }}>指标：</span>
                 <Select style={{ width: 120 }} value={metric} onChange={setMetric} options={REGION_METRICS} />
               </>
             )}
 
-            <span style={{ fontSize: 13, color: '#666' }}>时间范围：</span>
+            <span style={{ fontSize: 13, color: '#8C8C8C' }}>时间范围：</span>
             <RangePicker
               value={dateRange}
               onChange={(dates) => setDateRange(dates as [Dayjs, Dayjs] | null)}

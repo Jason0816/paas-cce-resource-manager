@@ -6,6 +6,7 @@ import { specApi } from '../../api/specs';
 import { replaceRuleApi } from '../../api/replaceRules';
 import { Spec, SpecCreate, SpecReplaceRule, SpecReplaceRuleCreate, SpecUsageResponse } from '../../types';
 import SpecSelect from '../../components/SpecSelect';
+import PageHeader from '../../components/PageHeader';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSearchParams } from 'react-router-dom';
 import type { ColumnsType } from 'antd/es/table';
@@ -212,7 +213,7 @@ const SpecList: React.FC = () => {
   };
 
   const columns: ColumnsType<Spec> = [
-    { title: '规格名称', dataIndex: 'name', key: 'name', width: 180, render: (s: string) => <span style={{ color: '#1890ff' }}>{s}</span> },
+    { title: '规格名称', dataIndex: 'name', key: 'name', width: 180, render: (s: string) => <span style={{ color: '#1476FF' }}>{s}</span> },
     { title: 'CPU核数', dataIndex: 'cpu_cores', key: 'cpu_cores', width: 100 },
     { title: '内存(GB)', dataIndex: 'memory_gb', key: 'memory_gb', width: 100 },
     {
@@ -353,7 +354,7 @@ const SpecList: React.FC = () => {
         force: { repulsion: 200, gravity: 0.1, edgeLength: [120, 200] },
         data: nodes,
         links: links.map((l) => ({ ...l, label: { show: true, fontSize: 10 } })),
-        lineStyle: { color: '#1890ff', curveness: 0.2, width: 2 },
+        lineStyle: { color: '#1476FF', curveness: 0.2, width: 2 },
         label: { show: true, fontSize: 10 },
         edgeSymbol: ['none', 'arrow'],
         edgeSymbolSize: 8,
@@ -365,112 +366,113 @@ const SpecList: React.FC = () => {
 
   return (
     <div>
-      <Tabs
-        activeKey={activeTab}
-        onChange={handleTabChange}
-        items={[
-          {
-            key: 'basic',
-            label: '基础信息',
-            children: (
-              <div>
-                <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Space>
-                    <Input.Search
-                      placeholder="搜索规格名称"
-                      allowClear
-                      style={{ width: 200 }}
-                      onSearch={(v) => setSearchText(v)}
-                    />
-                    <Select
-                      style={{ width: 120 }}
-                      placeholder="类型过滤"
-                      allowClear
-                      value={typeFilter}
-                      onChange={setTypeFilter}
-                      options={TYPE_OPTIONS}
-                    />
-                  </Space>
-                  <Space>
-                    <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增规格</Button>
-                    <Button icon={<SyncOutlined />} loading={parsing} onClick={handleAutoParse}>自动解析</Button>
-                  </Space>
-                </div>
-                <Table
-                  key={tableKey}
-                  rowKey="id"
-                  columns={resizableColumns}
-                  components={components}
-                  dataSource={specs}
-                  loading={loading}
-                  scroll={{ x: 'max-content' }}
-                />
-              </div>
-            ),
-          },
-          {
-            key: 'rules',
-            label: '替换规则',
-            children: (
-              <div>
-                <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
-                  <Button type="primary" icon={<PlusOutlined />} onClick={handleAddRule}>添加规则</Button>
-                </div>
-                <Table
-                  rowKey="id"
-                  columns={resizableRuleColumns}
-                  components={ruleComponents}
-                  dataSource={rules}
-                  scroll={{ x: 'max-content' }}
-                />
+      <PageHeader
+        title="规格管理"
+        description="管理硬件规格定义、自动解析与替换规则配置"
+        tabs={[
+          { key: 'basic', label: '基础信息' },
+          { key: 'rules', label: '替换规则' },
+        ]}
+        activeTab={activeTab}
+        onTabChange={handleTabChange}
+        extra={
+          activeTab === 'basic' ? (
+            <Space>
+              <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增规格</Button>
+              <Button icon={<SyncOutlined />} loading={parsing} onClick={handleAutoParse}>自动解析</Button>
+            </Space>
+          ) : (
+            <Button type="primary" icon={<PlusOutlined />} onClick={handleAddRule}>添加规则</Button>
+          )
+        }
+      />
+      {activeTab === 'basic' ? (
+        <div>
+          <div className="huawei-filter-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Space>
+              <Input.Search
+                placeholder="搜索规格名称"
+                allowClear
+                style={{ width: 200 }}
+                onSearch={(v) => setSearchText(v)}
+              />
+              <Select
+                style={{ width: 120 }}
+                placeholder="类型过滤"
+                allowClear
+                value={typeFilter}
+                onChange={setTypeFilter}
+                options={TYPE_OPTIONS}
+              />
+            </Space>
+          </div>
+          <Table
+            key={tableKey}
+            rowKey="id"
+            columns={resizableColumns}
+            components={components}
+            dataSource={specs}
+            loading={loading}
+            scroll={{ x: 'max-content' }}
+          />
+        </div>
+      ) : (
+        <div>
+          <Table
+            rowKey="id"
+            columns={resizableRuleColumns}
+            components={ruleComponents}
+            dataSource={rules}
+            scroll={{ x: 'max-content' }}
+          />
 
-                {/* #13: 规则图谱 + 传递链分析 */}
-                {rules.length > 0 && (
-                  <Collapse
-                    style={{ marginTop: 16 }}
-                    items={[
-                      {
-                        key: 'graph',
-                        label: <span><ApartmentOutlined style={{ marginRight: 6 }} />规则图谱与传递链分析</span>,
-                        children: (
-                          <div>
-                            <Row gutter={16}>
-                              <Col xs={24} md={12}>
-                                <Card size="small" title="规则图谱" style={{ marginBottom: 12 }}>
-                                  {graphOption
-                                    ? <ReactECharts option={graphOption} style={{ height: 350 }} notMerge={true} lazyUpdate={true} />
-                                    : <Empty description="暂无规则" />}
-                                </Card>
-                              </Col>
-                              <Col xs={24} md={12}>
-                                <Card size="small" title="传递链（间接替换路径）" style={{ marginBottom: 12 }}>
-                                  {transitiveChains.length > 0 ? (
-                                    <Table
-                                      size="small"
-                                      rowKey={(_, i) => `chain-${i}`}
-                                      dataSource={transitiveChains}
-                                      pagination={{ pageSize: 5, size: 'small' }}
-                                      columns={[
-                                        {
-                                          title: '路径', key: 'path', width: 200, ellipsis: true,
-                                          render: (_: any, r: typeof transitiveChains[0]) => (
-                                            <Space size={[2, 2]}>
-                                              {r.path.map((spec, i) => (
-                                                <span key={i}>
-                                                  {i > 0 && <span style={{ color: '#999', margin: '0 2px' }}>→</span>}
-                                                  <Tag color={i === 0 ? 'blue' : i === r.path.length - 1 ? 'green' : 'default'}>{spec}</Tag>
-                                                </span>
-                                              ))}
-                                            </Space>
-                                          ),
-                                        },
-                                        {
-                                          title: '综合比例', dataIndex: 'combinedRatio', key: 'ratio', width: 100,
-                                          render: (v: number) => <span style={{ fontWeight: 600 }}>{v}</span>,
-                                        },
-                                        {
-                                          title: '步骤', key: 'steps', width: 150, ellipsis: true,
-                                          render: (_: any, r: typeof transitiveChains[0]) =>
+          {/* #13: 规则图谱 + 传递链分析 */}
+          {rules.length > 0 && (
+            <Collapse
+              style={{ marginTop: 16 }}
+              items={[
+                {
+                  key: 'graph',
+                  label: <span><ApartmentOutlined style={{ marginRight: 6 }} />规则图谱与传递链分析</span>,
+                  children: (
+                    <div>
+                      <Row gutter={16}>
+                        <Col xs={24} md={12}>
+                          <Card size="small" title="规则图谱" style={{ marginBottom: 12 }}>
+                            {graphOption
+                              ? <ReactECharts option={graphOption} style={{ height: 350 }} notMerge={true} lazyUpdate={true} />
+                              : <Empty description="暂无规则" />}
+                          </Card>
+                        </Col>
+                        <Col xs={24} md={12}>
+                          <Card size="small" title="传递链（间接替换路径）" style={{ marginBottom: 12 }}>
+                            {transitiveChains.length > 0 ? (
+                              <Table
+                                size="small"
+                                rowKey={(_, i) => `chain-${i}`}
+                                dataSource={transitiveChains}
+                                pagination={{ pageSize: 5, size: 'small' }}
+                                columns={[
+                                  {
+                                    title: '路径', key: 'path', width: 200, ellipsis: true,
+                                    render: (_: any, r: typeof transitiveChains[0]) => (
+                                      <Space size={[2, 2]}>
+                                        {r.path.map((spec, i) => (
+                                          <span key={i}>
+                                            {i > 0 && <span style={{ color: '#8C8C8C', margin: '0 2px' }}>→</span>}
+                                            <Tag color={i === 0 ? 'blue' : i === r.path.length - 1 ? 'green' : 'default'}>{spec}</Tag>
+                                          </span>
+                                        ))}
+                                      </Space>
+                                    ),
+                                  },
+                                  {
+                                    title: '综合比例', dataIndex: 'combinedRatio', key: 'ratio', width: 100,
+                                    render: (v: number) => <span style={{ fontWeight: 600 }}>{v}</span>,
+                                  },
+                                  {
+                                    title: '步骤', key: 'steps', width: 150, ellipsis: true,
+                                    render: (_: any, r: typeof transitiveChains[0]) =>
                                             r.steps.map((s, i) => <span key={i} style={{ fontSize: 11 }}>{s.from}→{s.to}(x{s.ratio}){i < r.steps.length - 1 ? ', ' : ''}</span>),
                                         },
                                       ]}
@@ -486,10 +488,7 @@ const SpecList: React.FC = () => {
                   />
                 )}
               </div>
-            ),
-          },
-        ]}
-      />
+      )}
 
       <Modal
         title={editingSpec ? '编辑规格' : '新增规格'}

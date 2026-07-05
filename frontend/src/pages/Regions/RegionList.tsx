@@ -7,6 +7,7 @@ import { regionApi } from '../../api/regions';
 import { syncApi } from '../../api/sync';
 import { syncScheduleApi } from '../../api/syncSchedules';
 import EmptyGuide from '../../components/EmptyGuide';
+import PageHeader from '../../components/PageHeader';
 import { useRegion } from '../../contexts/RegionContext';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { Region, RegionCreate, RegionUpdate, SyncScheduleItem } from '../../types';
@@ -193,14 +194,20 @@ const RegionList: React.FC = () => {
 
   return (
     <div>
-      <div style={{ marginBottom: 16 }}>
-        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>添加区域</Button>
-        <Tooltip title="同步所有Region的华为云CCE资源">
-          <Button icon={<SyncOutlined spin={syncAllLoading} />} loading={syncAllLoading} onClick={handleSyncAll} style={{ marginLeft: 8 }}>
-            全部同步
-          </Button>
-        </Tooltip>
-      </div>
+      <PageHeader
+        title="区域管理"
+        description="管理华为云CCE区域接入，同步集群和节点池资源"
+        extra={
+          <Space>
+            <Tooltip title="同步所有Region的华为云CCE资源">
+              <Button icon={<SyncOutlined spin={syncAllLoading} />} loading={syncAllLoading} onClick={handleSyncAll}>
+                全部同步
+              </Button>
+            </Tooltip>
+            <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>添加区域</Button>
+          </Space>
+        }
+      />
       <Table rowKey="id" columns={resizableColumns} components={components} dataSource={regions} loading={loading} scroll={{ x: 'max-content' }}
         locale={{ emptyText: <EmptyGuide description="暂无区域" actionLabel="添加区域" onAction={handleAdd} /> }} />
       <Modal
@@ -255,7 +262,7 @@ const RegionList: React.FC = () => {
               <Input placeholder="0 */6 * * *" />
             </Form.Item>
           </Form>
-          <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>
+          <div style={{ fontSize: 12, color: '#8C8C8C', marginTop: 8 }}>
             <p><b>Cron 表达式参考：</b></p>
             <p>每1小时: <code>0 */1 * * *</code></p>
             <p>每6小时: <code>0 */6 * * *</code></p>

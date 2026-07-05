@@ -16,7 +16,6 @@ import {
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import RegionSelector from '../components/RegionSelector';
 import GlobalSearch from '../components/GlobalSearch';
-import { useRegion } from '../contexts/RegionContext';
 
 const { Header, Sider, Content } = Layout;
 const { Title } = Typography;
@@ -37,15 +36,21 @@ const menuItems = [
 
 const MainLayout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
-  const { refreshRegions } = useRegion();
   const navigate = useNavigate();
   const location = useLocation();
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <Sider collapsible collapsed={collapsed} onCollapse={setCollapsed}>
-        <div style={{ padding: '16px', textAlign: 'center' }}>
-          <Title level={4} style={{ color: '#fff', margin: 0, fontSize: collapsed ? 14 : 16 }}>
+      {/* 侧边导航栏 — 华为云深色背景 #1A1A1A */}
+      <Sider
+        collapsible
+        collapsed={collapsed}
+        onCollapse={setCollapsed}
+        width={200}
+        style={{ background: '#1A1A1A' }}
+      >
+        <div className="huawei-sidebar-logo">
+          <Title level={5} style={{ color: '#fff', margin: 0, fontSize: collapsed ? 14 : 16, fontWeight: 600 }}>
             {collapsed ? 'DPRM' : '数据生产资源管理'}
           </Title>
         </div>
@@ -55,17 +60,24 @@ const MainLayout: React.FC = () => {
           selectedKeys={[location.pathname]}
           items={menuItems}
           onClick={({ key }) => navigate(key)}
+          style={{ borderInlineEnd: 'none' }}
         />
       </Sider>
+
       <Layout>
-        <Header style={{ background: '#fff', padding: '0 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', boxShadow: '0 1px 4px rgba(0,0,0,0.1)' }}>
+        {/* 顶部 Header — 华为云深色背景 #1A1A1A，48px */}
+        <Header className="huawei-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ fontSize: 14, color: '#666' }}>区域筛选：</span>
-            <RegionSelector />
+            <span style={{ fontSize: 13, color: '#C8D0DC', whiteSpace: 'nowrap' }}>区域筛选</span>
+            <div className="huawei-region-select">
+              <RegionSelector />
+            </div>
           </div>
           <GlobalSearch />
         </Header>
-        <Content style={{ margin: 16, padding: 24, background: '#fff', borderRadius: 8, minHeight: 280 }}>
+
+        {/* 内容区 — 华为云浅灰背景 */}
+        <Content className="huawei-content">
           <Outlet />
         </Content>
       </Layout>

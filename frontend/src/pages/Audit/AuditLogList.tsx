@@ -8,6 +8,7 @@ import { auditLogApi, AuditLogPageResult, AuditStatItem } from '../../api/auditL
 import { AuditLog } from '../../types';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import EmptyGuide from '../../components/EmptyGuide';
+import PageHeader from '../../components/PageHeader';
 import dayjs from 'dayjs';
 import type { ColumnsType } from 'antd/es/table';
 
@@ -76,11 +77,11 @@ const AuditLogList: React.FC = () => {
     { title: '操作', dataIndex: 'operation', key: 'operation', width: 110 },
     {
       title: '目标类型', dataIndex: 'target_type', key: 'target_type', width: 130,
-      render: (v: string) => <span style={{ cursor: 'pointer', color: TARGET_ROUTE_MAP[v] ? '#1890ff' : 'inherit' }} onClick={() => handleTargetClick(v, null)}>{v}</span>,
+      render: (v: string) => <span style={{ cursor: 'pointer', color: TARGET_ROUTE_MAP[v] ? '#1476FF' : 'inherit' }} onClick={() => handleTargetClick(v, null)}>{v}</span>,
     },
     {
       title: '目标ID', dataIndex: 'target_id', key: 'target_id', width: 80,
-      render: (v: number | null) => v != null ? <span style={{ color: '#999' }}>{v}</span> : '-',
+      render: (v: number | null) => v != null ? <span style={{ color: '#8C8C8C' }}>{v}</span> : '-',
     },
     { title: '详情', dataIndex: 'detail', key: 'detail', ellipsis: true },
     { title: '时间', dataIndex: 'timestamp', key: 'timestamp', width: 180, render: (v: string) => v ? new Date(v).toLocaleString() : '-' },
@@ -101,16 +102,20 @@ const AuditLogList: React.FC = () => {
     series: [{
       name: '次数', type: 'bar',
       data: stats.map((s) => s.count),
-      itemStyle: { color: '#1890ff' },
+      itemStyle: { color: '#1476FF' },
       barWidth: stats.length > 10 ? 16 : 24,
     }],
   } : null;
 
   return (
     <div>
+      <PageHeader
+        title="操作日志"
+        description="所有数据变更操作的审计记录，支持按操作类型、目标类型和时间范围筛选"
+      />
       <Row gutter={16}>
         <Col xs={24} lg={16}>
-          <Space style={{ marginBottom: 16 }} wrap>
+          <div className="huawei-filter-bar" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <span>操作类型：</span>
             <Select allowClear style={{ width: 130 }} value={operationFilter} onChange={(v) => { setOperationFilter(v); setPage(1); }} options={operationOptions} placeholder="全部" />
             <span>目标类型：</span>
@@ -122,7 +127,7 @@ const AuditLogList: React.FC = () => {
               allowClear
               style={{ width: 240 }}
             />
-          </Space>
+          </div>
           <Table
             rowKey="id"
             columns={resizableColumns}
@@ -144,7 +149,7 @@ const AuditLogList: React.FC = () => {
           <Card size="small" title="操作统计" style={{ marginBottom: 12 }}>
             {statsOption
               ? <ReactECharts option={statsOption} style={{ height: 300 }} notMerge={true} lazyUpdate={true} />
-              : <div style={{ textAlign: 'center', color: '#999', padding: 40 }}>暂无统计数据</div>}
+              : <div style={{ textAlign: 'center', color: '#8C8C8C', padding: 40 }}>暂无统计数据</div>}
           </Card>
         </Col>
       </Row>

@@ -8,6 +8,7 @@ import { useRegion } from '../../contexts/RegionContext';
 import BusinessTagSelect from '../../components/BusinessTagSelect';
 import CollapsedTags from '../../components/CollapsedTags';
 import RegionGuide from '../../components/RegionGuide';
+import PageHeader from '../../components/PageHeader';
 import DefaultSpecSelect from '../../components/DefaultSpecSelect';
 import { Cluster, NodePool, Business, ClusterWithResources, SpecDetail, TagItem, BusinessViewResponse, BusinessViewGroup, BusinessViewSubProcessGroup, BusinessViewNodePool } from '../../types';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
@@ -324,7 +325,7 @@ const ResourceTree: React.FC = () => {
                         {/* 业务级标签节点池 */}
                         {biz.node_pools && biz.node_pools.length > 0 && (
                           <div style={{ marginBottom: 8 }}>
-                            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#666' }}>业务级标签</div>
+                            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#8C8C8C' }}>业务级标签</div>
                             <Table
                               rowKey="node_pool_id"
                               columns={bizViewPoolColumns}
@@ -337,7 +338,7 @@ const ResourceTree: React.FC = () => {
                         {/* 子流程级标签节点池 */}
                         {biz.sub_processes && biz.sub_processes.length > 0 && biz.sub_processes.map((sp) => (
                           <div key={sp.sub_process_id} style={{ marginBottom: 8 }}>
-                            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#1890ff' }}>
+                            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#1476FF' }}>
                               子流程：{sp.sub_process_name}
                             </div>
                             <Table
@@ -384,23 +385,24 @@ const ResourceTree: React.FC = () => {
   return (
     <RegionGuide selectedRegionId={selectedRegionId}>
       <div>
-        <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <Space>
-            <span>当前区域：{regions.find((r) => r.id === selectedRegionId)?.name || '-'}</span>
-            <Segmented
-              value={viewMode}
-              onChange={(val) => { setViewMode(val as ViewMode); setBatchPoolIds([]); }}
-              options={[
-                { label: <span><UnorderedListOutlined /> 物理视图</span>, value: 'physical' },
-                { label: <span><ApartmentOutlined /> 业务视图</span>, value: 'business' },
-              ]}
-            />
-          </Space>
-          <Space>
-            {batchPoolIds.length > 0 && <span>已选 {batchPoolIds.length} 个节点池</span>}
-            <Button type="primary" onClick={handleBatchTags} disabled={batchPoolIds.length === 0}>批量设置标签</Button>
-          </Space>
-        </div>
+        <PageHeader
+          title="资源列表"
+          description={regions.find((r) => r.id === selectedRegionId)?.name
+            ? `当前区域：${regions.find((r) => r.id === selectedRegionId)?.name}`
+            : '请从顶部选择区域'}
+          tabs={[
+            { key: 'physical', label: '物理视图' },
+            { key: 'business', label: '业务视图' },
+          ]}
+          activeTab={viewMode}
+          onTabChange={(val) => { setViewMode(val as ViewMode); setBatchPoolIds([]); }}
+          extra={
+            <Space>
+              {batchPoolIds.length > 0 && <span>已选 {batchPoolIds.length} 个节点池</span>}
+              <Button type="primary" onClick={handleBatchTags} disabled={batchPoolIds.length === 0}>批量设置标签</Button>
+            </Space>
+          }
+        />
 
         {viewMode === 'physical' ? renderPhysicalView() : renderBusinessView()}
 

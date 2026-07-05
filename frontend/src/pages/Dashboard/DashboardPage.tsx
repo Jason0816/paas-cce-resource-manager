@@ -8,15 +8,17 @@ import { syncApi } from '../../api/sync';
 import { useRegion } from '../../contexts/RegionContext';
 import { DashboardSummary, GapDetailRow, PendingTasks } from '../../types';
 import RegionGuide from '../../components/RegionGuide';
+import PageHeader from '../../components/PageHeader';
+import { HUAWEI_CHART_COLORS } from '../../styles/theme';
 import dayjs from 'dayjs';
 import type { ColumnsType } from 'antd/es/table';
 
-const TYPE_COLOR: Record<string, string> = { CPU: '#1890ff', GPU: '#52c41a', NPU: '#fa8c16' };
+const TYPE_COLOR: Record<string, string> = { CPU: '#1476FF', GPU: '#389E0D', NPU: '#FA8C16' };
 
 function getSatisfactionColor(rate: number): string {
-  if (rate >= 0.8) return '#52c41a';
-  if (rate >= 0.6) return '#fa8c16';
-  return '#ff4d4f';
+  if (rate >= 0.8) return '#389E0D';
+  if (rate >= 0.6) return '#FA8C16';
+  return '#DE504E';
 }
 
 const DashboardPage: React.FC = () => {
@@ -99,7 +101,7 @@ const DashboardPage: React.FC = () => {
     const rateColor = getSatisfactionColor(c.overall_satisfaction_rate);
     const rateText = `${(c.overall_satisfaction_rate * 100).toFixed(1)}%`;
     const warnText = c.max_gap_count > 0 ? `${c.max_gap_spec} 缺口${c.max_gap_count}` : '无预警';
-    const warnColor = c.max_gap_count > 0 ? '#ff4d4f' : '#52c41a';
+    const warnColor = c.max_gap_count > 0 ? '#DE504E' : '#389E0D';
     return (
       <Row gutter={[8, 8]} style={{ marginBottom: 16 }}>
         <Col xs={12} sm={8} md={4}><Card size="small"><Statistic title="总业务数" value={c.total_businesses} prefix={<TeamOutlined />} /></Card></Col>
@@ -130,25 +132,25 @@ const DashboardPage: React.FC = () => {
     const series: any[] = [
       {
         name: '总需求', type: 'bar', data: demandData,
-        itemStyle: { color: '#1890ff', borderRadius: [2, 2, 0, 0] },
+        itemStyle: { color: HUAWEI_CHART_COLORS[0], borderRadius: [2, 2, 0, 0] },
         barWidth,
         barGap,
         label: {
           show: true, position: 'top',
           formatter: (params: any) => `${(bizSatisfaction[params.dataIndex]?.satisfaction_rate * 100).toFixed(0)}%`,
-          color: '#333', fontSize: 10, fontWeight: 'bold',
+          color: '#303133', fontSize: 10, fontWeight: 'bold',
         },
       },
       {
         name: '已分配', type: 'bar', data: allocatedData,
-        itemStyle: { color: '#52c41a', borderRadius: [2, 2, 0, 0] },
+        itemStyle: { color: HUAWEI_CHART_COLORS[2], borderRadius: [2, 2, 0, 0] },
         barWidth,
       },
     ];
     if (includeSupply) {
       series.push({
         name: '可供应', type: 'bar', data: supplyData,
-        itemStyle: { color: 'transparent', borderColor: '#fa8c16', borderWidth: 2, borderRadius: [2, 2, 0, 0] },
+        itemStyle: { color: 'transparent', borderColor: '#FA8C16', borderWidth: 2, borderRadius: [2, 2, 0, 0] },
         barWidth,
       });
     }
@@ -168,7 +170,7 @@ const DashboardPage: React.FC = () => {
           for (const [sp, qty] of Object.entries(biz.demands)) {
             const a = biz.allocated[sp] || 0;
             const gap = qty - a;
-            const gapStr = gap > 0 ? `<span style="color:#ff4d4f;">(缺${gap})</span>` : '';
+            const gapStr = gap > 0 ? `<span style="color:#DE504E;">(缺${gap})</span>` : '';
             tip += `${sp}: 需求${qty}, 已分配${a} ${gapStr}<br/>`;
           }
           return tip;
@@ -187,9 +189,9 @@ const DashboardPage: React.FC = () => {
     if (gapTrend.length === 0) return null;
     const dates = gapTrend.map((t) => t.date);
     const series: any[] = [
-      { name: '总需求', type: 'line', data: gapTrend.map((t) => t.demand), itemStyle: { color: '#1890ff' }, symbol: 'circle', symbolSize: 6 },
-      { name: '已分配', type: 'line', data: gapTrend.map((t) => t.allocated), itemStyle: { color: '#52c41a', opacity: 0.7 }, symbol: 'circle', symbolSize: 6 },
-      { name: '缺口', type: 'line', data: gapTrend.map((t) => t.gap), itemStyle: { color: '#ff4d4f' }, symbol: 'circle', symbolSize: 6, areaStyle: { color: 'rgba(255,77,79,0.1)' } },
+      { name: '总需求', type: 'line', data: gapTrend.map((t) => t.demand), itemStyle: { color: HUAWEI_CHART_COLORS[0] }, symbol: 'circle', symbolSize: 6 },
+      { name: '已分配', type: 'line', data: gapTrend.map((t) => t.allocated), itemStyle: { color: HUAWEI_CHART_COLORS[2], opacity: 0.7 }, symbol: 'circle', symbolSize: 6 },
+      { name: '缺口', type: 'line', data: gapTrend.map((t) => t.gap), itemStyle: { color: '#DE504E' }, symbol: 'circle', symbolSize: 6, areaStyle: { color: 'rgba(222,80,78,0.1)' } },
     ];
     if (includeSupply) {
       series.push({ name: '可供应', type: 'line', data: gapTrend.map((t) => t.supply), itemStyle: { color: '#fa8c16' }, lineStyle: { type: 'dashed' }, symbol: 'circle', symbolSize: 6 });
@@ -229,7 +231,7 @@ const DashboardPage: React.FC = () => {
         type: 'bar',
         data: data.map((s) => ({
           value: s.supply_satisfaction_rate != null ? Math.round(s.supply_satisfaction_rate * 100) : 0,
-          itemStyle: { color: 'transparent', borderColor: '#52c41a', borderWidth: 1, borderType: 'dashed' },
+          itemStyle: { color: 'transparent', borderColor: '#389E0D', borderWidth: 1, borderType: 'dashed' },
         })),
         barWidth: 14,
         barGap: '-100%',
@@ -279,8 +281,12 @@ const DashboardPage: React.FC = () => {
   return (
     <RegionGuide selectedRegionId={selectedRegionId}>
       <Spin spinning={loading}>
+        <PageHeader
+          title="总览仪表盘"
+          description="全局资源概览，包含业务满足率、缺口趋势、排名与明细"
+        />
         {/* 筛选控制栏 */}
-        <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <div className="huawei-filter-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <Space wrap>
             <Select style={{ width: 180 }} placeholder="按Region过滤" allowClear value={regionId} onChange={setRegionId}
               options={regions.map((r) => ({ label: r.name, value: r.id }))} />
@@ -303,18 +309,18 @@ const DashboardPage: React.FC = () => {
         <Row gutter={[8, 8]} style={{ marginBottom: 12 }}>
           <Col xs={12} sm={6} md={4}>
             <Card size="small" hoverable onClick={() => navigate('/resource-trend')} style={{ cursor: 'pointer' }}>
-              <Statistic title="资源趋势" value="查看" prefix={<LineChartOutlined />} valueStyle={{ fontSize: 15, color: '#1890ff' }} />
+              <Statistic title="资源趋势" value="查看" prefix={<LineChartOutlined />} valueStyle={{ fontSize: 15, color: '#1476FF' }} />
             </Card>
           </Col>
           <Col xs={12} sm={6} md={4}>
             <Card size="small" hoverable onClick={() => navigate('/regions')} style={{ cursor: 'pointer' }}>
               <Statistic title="CCE同步" value={syncReady ? '就绪' : '待配'} prefix={<SyncOutlined />}
-                valueStyle={{ fontSize: 15, color: syncReady ? '#52c41a' : '#fa8c16' }} />
+                valueStyle={{ fontSize: 15, color: syncReady ? '#389E0D' : '#FA8C16' }} />
             </Card>
           </Col>
           <Col xs={12} sm={6} md={4}>
             <Card size="small" hoverable onClick={() => navigate('/gap')} style={{ cursor: 'pointer' }}>
-              <Statistic title="缺口分析" value="查看" prefix={<WarningOutlined />} valueStyle={{ fontSize: 15, color: '#ff4d4f' }} />
+              <Statistic title="缺口分析" value="查看" prefix={<WarningOutlined />} valueStyle={{ fontSize: 15, color: '#DE504E' }} />
             </Card>
           </Col>
           <Col xs={12} sm={6} md={4}>
@@ -332,7 +338,7 @@ const DashboardPage: React.FC = () => {
                 <Row gutter={[12, 0]}>
                   {pendingTasks.low_satisfaction_businesses.length > 0 && (
                     <Col xs={24} md={8}>
-                      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#ff4d4f' }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#DE504E' }}>
                         低满足率业务（&lt;60%）
                       </div>
                       <List size="small" dataSource={pendingTasks.low_satisfaction_businesses.slice(0, 5)}
@@ -348,11 +354,11 @@ const DashboardPage: React.FC = () => {
                   )}
                   {pendingTasks.untagged_node_pools_count > 0 && (
                     <Col xs={24} md={8}>
-                      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#fa8c16' }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#FA8C16' }}>
                         未打标签资源
                       </div>
                       <div style={{ fontSize: 13, marginBottom: 8 }}>
-                        共 <b style={{ color: '#fa8c16' }}>{pendingTasks.untagged_node_pools_count}</b> 个节点池未关联业务标签
+                        共 <b style={{ color: '#FA8C16' }}>{pendingTasks.untagged_node_pools_count}</b> 个节点池未关联业务标签
                       </div>
                       <Button size="small" icon={<TagOutlined />} onClick={() => navigate('/resources')}>
                         去处理
@@ -361,7 +367,7 @@ const DashboardPage: React.FC = () => {
                   )}
                   {pendingTasks.subprocesses_without_requirements.length > 0 && (
                     <Col xs={24} md={8}>
-                      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#fa8c16' }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#FA8C16' }}>
                         未填写需求的子流程
                       </div>
                       <List size="small" dataSource={pendingTasks.subprocesses_without_requirements.slice(0, 5)}
@@ -378,7 +384,7 @@ const DashboardPage: React.FC = () => {
               </Card>
             </Col>
             <Col xs={24} md={6}>
-              <Card size="small" title={<span><ThunderboltOutlined style={{ color: '#1890ff', marginRight: 6 }} />快捷操作</span>}>
+              <Card size="small" title={<span><ThunderboltOutlined style={{ color: '#1476FF', marginRight: 6 }} />快捷操作</span>}>
                 <Space direction="vertical" style={{ width: '100%' }}>
                   <Button block icon={<TagOutlined />} onClick={() => navigate('/resources')}>
                     为资源打标签
