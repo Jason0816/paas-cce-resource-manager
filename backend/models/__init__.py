@@ -13,9 +13,12 @@ from models.audit_log import AuditLog
 from models.supply import Supply
 from models.supply_allocation import SupplyAllocation
 from models.production_resource_rate import ProductionResourceRate
+from models.sync_schedule import SyncSchedule
+from models.sync_snapshot import SyncSnapshot, SyncSnapshotNodePool
 
 __all__ = [
     "Region", "Cluster", "NodePool", "NodePoolTag", "node_pool_tags", "Node",
     "Business", "SubProcess", "BusinessRequirement", "SpecReplaceRule", "Spec", "AuditLog",
     "Supply", "SupplyAllocation", "ProductionResourceRate",
+    "SyncSchedule", "SyncSnapshot", "SyncSnapshotNodePool",
 ]

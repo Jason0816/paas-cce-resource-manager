@@ -135,6 +135,60 @@ def _run_migrations():
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_prr_business_id ON production_resource_rates(business_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_prr_spec ON production_resource_rates(spec)"))
 
+    with engine.begin() as conn:
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS sync_schedules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                region_id INTEGER NOT NULL UNIQUE REFERENCES regions(id),
+                enabled BOOLEAN NOT NULL DEFAULT 1,
+                cron_expression VARCHAR(50) NOT NULL DEFAULT '0 */6 * * *',
+                next_run_time DATETIME,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """))
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS sync_snapshots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                region_id INTEGER NOT NULL REFERENCES regions(id),
+                sync_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                cluster_count INTEGER NOT NULL DEFAULT 0,
+                node_pool_count INTEGER NOT NULL DEFAULT 0,
+                node_count INTEGER NOT NULL DEFAULT 0,
+                spec_distribution TEXT NOT NULL DEFAULT '{}',
+                raw_summary TEXT
+            )
+        """))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_sync_snapshots_region_id ON sync_snapshots(region_id)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_sync_snapshots_sync_time ON sync_snapshots(sync_time)"))
+
+    # sync_snapshot_node_pools — 节点池级快照明细
+    with engine.begin() as conn:
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS sync_snapshot_node_pools (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                snapshot_id INTEGER NOT NULL REFERENCES sync_snapshots(id) ON DELETE CASCADE,
+                node_pool_id INTEGER NOT NULL REFERENCES node_pools(id),
+                node_pool_name VARCHAR(100) NOT NULL DEFAULT '',
+                cluster_name VARCHAR(100) NOT NULL DEFAULT '',
+                node_count INTEGER NOT NULL DEFAULT 0,
+                spec VARCHAR(50) NOT NULL DEFAULT '',
+                business_ids TEXT NOT NULL DEFAULT '[]',
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_ssnp_snapshot_id ON sync_snapshot_node_pools(snapshot_id)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_ssnp_node_pool_id ON sync_snapshot_node_pools(node_pool_id)"))
+
+    # 为已有 sync_snapshots 补充 created_at 列
+    # SQLite ALTER TABLE 不支持非恒定默认值，需分两步处理
+    if "sync_snapshots" in insp.get_table_names():
+        existing_cols = {c["name"] for c in insp.get_columns("sync_snapshots")}
+        if "created_at" not in existing_cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE sync_snapshots ADD COLUMN created_at DATETIME"))
+                conn.execute(text("UPDATE sync_snapshots SET created_at = sync_time WHERE created_at IS NULL"))
+
 
 def _init_supply_data():
     """初始化供应模拟数据：为每个Region生成3个时间点的供应记录"""

@@ -13,6 +13,7 @@ import GapAnalysis from './pages/Gap/GapAnalysis';
 import AuditLogList from './pages/Audit/AuditLogList';
 import ImportExportPage from './pages/ImportExport/ImportExportPage';
 import TrashPage from './pages/Trash/TrashPage';
+import ResourceTrend from './pages/ResourceTrend';
 
 const App: React.FC = () => {
   return (
@@ -32,6 +33,7 @@ const App: React.FC = () => {
             <Route path="data-io" element={<ErrorBoundary><ImportExportPage /></ErrorBoundary>} />
             <Route path="import-export" element={<Navigate to="/data-io" replace />} />
             <Route path="trash" element={<ErrorBoundary><TrashPage /></ErrorBoundary>} />
+            <Route path="resource-trend" element={<ErrorBoundary><ResourceTrend /></ErrorBoundary>} />
           </Route>
         </Routes>
       </RegionProvider>

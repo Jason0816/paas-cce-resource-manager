@@ -1,13 +1,14 @@
 /** 区域管理页面 */
 
 import React, { useState, useEffect } from 'react';
-import { Table, Button, Modal, Form, Input, Popconfirm, message, Space, Tooltip } from 'antd';
-import { PlusOutlined, EditOutlined, DeleteOutlined, SyncOutlined } from '@ant-design/icons';
+import { Table, Button, Modal, Form, Input, Popconfirm, message, Space, Tooltip, Switch, Spin } from 'antd';
+import { PlusOutlined, EditOutlined, DeleteOutlined, SyncOutlined, SettingOutlined } from '@ant-design/icons';
 import { regionApi } from '../../api/regions';
 import { syncApi } from '../../api/sync';
+import { syncScheduleApi } from '../../api/syncSchedules';
 import { useRegion } from '../../contexts/RegionContext';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
-import { Region, RegionCreate, RegionUpdate } from '../../types';
+import { Region, RegionCreate, RegionUpdate, SyncScheduleItem } from '../../types';
 import type { ColumnsType } from 'antd/es/table';
 
 const RegionList: React.FC = () => {
@@ -17,6 +18,10 @@ const RegionList: React.FC = () => {
   const [editingRegion, setEditingRegion] = useState<Region | null>(null);
   const [syncingRegionId, setSyncingRegionId] = useState<number | null>(null);
   const [syncAllLoading, setSyncAllLoading] = useState(false);
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [scheduleRegion, setScheduleRegion] = useState<Region | null>(null);
+  const [scheduleLoading, setScheduleLoading] = useState(false);
+  const [scheduleForm] = Form.useForm();
   const [form] = Form.useForm();
   const { refreshRegions, setSelectedRegionId, selectedRegionId } = useRegion();
 
@@ -103,13 +108,56 @@ const RegionList: React.FC = () => {
     }
   };
 
+  const handleOpenSchedule = async (record: Region) => {
+    setScheduleRegion(record);
+    setScheduleLoading(true);
+    try {
+      const data = await syncScheduleApi.get(record.id) as unknown as SyncScheduleItem | null;
+      scheduleForm.setFieldsValue({
+        enabled: data?.enabled ?? false,
+        cron_expression: data?.cron_expression || '0 */6 * * *',
+      });
+    } catch {
+      scheduleForm.setFieldsValue({ enabled: false, cron_expression: '0 */6 * * *' });
+    } finally {
+      setScheduleLoading(false);
+    }
+    setScheduleModalOpen(true);
+  };
+
+  const handleScheduleSubmit = async () => {
+    if (!scheduleRegion) return;
+    const values = await scheduleForm.validateFields();
+    try {
+      await syncScheduleApi.upsert(scheduleRegion.id, {
+        enabled: values.enabled,
+        cron_expression: values.cron_expression,
+      });
+      message.success('同步设置已保存');
+      setScheduleModalOpen(false);
+    } catch {
+      // 错误已在拦截器中处理
+    }
+  };
+
+  const handleScheduleDelete = async () => {
+    if (!scheduleRegion) return;
+    try {
+      await syncScheduleApi.delete(scheduleRegion.id);
+      message.success('已删除定时同步配置');
+      setScheduleModalOpen(false);
+    } catch {
+      // 错误已在拦截器中处理
+    }
+  };
+
   const columns: ColumnsType<Region> = [
     { title: '区域名称', dataIndex: 'name', key: 'name', width: 150 },
     { title: 'Region ID', dataIndex: 'region_id', key: 'region_id', width: 180 },
     { title: '描述', dataIndex: 'description', key: 'description', ellipsis: true },
     { title: '创建时间', dataIndex: 'created_at', key: 'created_at', width: 180, render: (v: string) => v ? new Date(v).toLocaleString() : '-' },
     {
-      title: '操作', key: 'action', width: 280, fixed: 'right' as const,
+      title: '操作', key: 'action', width: 360, fixed: 'right' as const,
       render: (_, record) => (
         <Space>
           <Tooltip title="从华为云CCE同步该区域资源">
@@ -120,6 +168,15 @@ const RegionList: React.FC = () => {
               onClick={() => handleSyncRegion(record)}
             >
               同步
+            </Button>
+          </Tooltip>
+          <Tooltip title="设置该区域的定时同步计划">
+            <Button
+              type="link"
+              icon={<SettingOutlined />}
+              onClick={() => handleOpenSchedule(record)}
+            >
+              定时同步
             </Button>
           </Tooltip>
           <Button type="link" icon={<EditOutlined />} onClick={() => handleEdit(record)}>编辑</Button>
@@ -161,6 +218,50 @@ const RegionList: React.FC = () => {
             <Input.TextArea rows={3} />
           </Form.Item>
         </Form>
+      </Modal>
+
+      {/* 定时同步设置 Modal */}
+      <Modal
+        title={`定时同步设置 - ${scheduleRegion?.name || ''}`}
+        open={scheduleModalOpen}
+        onOk={handleScheduleSubmit}
+        onCancel={() => setScheduleModalOpen(false)}
+        confirmLoading={scheduleLoading}
+        footer={[
+          <Button key="delete" danger onClick={handleScheduleDelete}>
+            删除配置
+          </Button>,
+          <Button key="cancel" onClick={() => setScheduleModalOpen(false)}>
+            取消
+          </Button>,
+          <Button key="submit" type="primary" onClick={handleScheduleSubmit}>
+            保存
+          </Button>,
+        ]}
+      >
+        <Spin spinning={scheduleLoading}>
+          <Form form={scheduleForm} layout="vertical">
+            <Form.Item name="enabled" label="启用定时同步" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+            <Form.Item
+              name="cron_expression"
+              label="Cron 表达式"
+              rules={[{ required: true, message: '请输入 Cron 表达式' }]}
+              help="格式: 分 时 日 月 周。默认 0 */6 * * * 表示每6小时执行一次"
+            >
+              <Input placeholder="0 */6 * * *" />
+            </Form.Item>
+          </Form>
+          <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>
+            <p><b>Cron 表达式参考：</b></p>
+            <p>每1小时: <code>0 */1 * * *</code></p>
+            <p>每6小时: <code>0 */6 * * *</code></p>
+            <p>每天凌晨2点: <code>0 2 * * *</code></p>
+            <p>每周一早上8点: <code>0 8 * * 1</code></p>
+            <p>每天早8点和晚8点: <code>0 8,20 * * *</code></p>
+          </div>
+        </Spin>
       </Modal>
     </div>
   );

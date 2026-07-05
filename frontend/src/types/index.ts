@@ -726,3 +726,22 @@ export interface BusinessViewResponse {
   business_groups: BusinessViewGroup[];
   untagged_node_pools: BusinessViewNodePool[];
 }
+
+// Sync & Trend (详见 types/sync.ts)
+export type {
+  SyncScheduleItem,
+  SyncScheduleUpsert,
+  SyncSnapshot,
+  SyncSnapshotNodePool,
+  RegionTrendItem,
+  NodePoolTrendItem,
+  NodePoolTrendSummary,
+  NodePoolsTrendResponse,
+  BusinessTrendItem,
+  BusinessTrendSummary,
+  BusinessesTrendResponse,
+  SpecDistributionTrend,
+  TrendPoint,
+  TrendDimension,
+  ViewMode,
+} from './sync';
