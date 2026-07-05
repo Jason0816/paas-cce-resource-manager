@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Row, Col, Card, Statistic, Table, Tag, Select, Spin, Alert, Button, Space, Empty, DatePicker, Checkbox, Radio, Tooltip, List, Badge, Divider } from 'antd';
-import { TeamOutlined, ClusterOutlined, WarningOutlined, CheckCircleOutlined, DownloadOutlined, FileTextOutlined, CloudOutlined, ThunderboltOutlined, TagOutlined, PlusOutlined, ShoppingOutlined } from '@ant-design/icons';
+import { TeamOutlined, ClusterOutlined, WarningOutlined, CheckCircleOutlined, DownloadOutlined, FileTextOutlined, CloudOutlined, ThunderboltOutlined, TagOutlined, PlusOutlined, ShoppingOutlined, LineChartOutlined, SyncOutlined, ClockCircleOutlined } from '@ant-design/icons';
 import ReactECharts from 'echarts-for-react';
 import { useNavigate } from 'react-router-dom';
 import { dashboardApi } from '../../api/dashboard';
+import { syncApi } from '../../api/sync';
 import { useRegion } from '../../contexts/RegionContext';
 import { DashboardSummary, GapDetailRow, PendingTasks } from '../../types';
 import RegionGuide from '../../components/RegionGuide';
@@ -25,6 +26,7 @@ const DashboardPage: React.FC = () => {
   const [pendingTasks, setPendingTasks] = useState<PendingTasks | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [syncReady, setSyncReady] = useState<boolean>(false);
 
   const [regionId, setRegionId] = useState<number | undefined>(undefined);
   const [source, setSource] = useState<string>('manual');
@@ -68,6 +70,13 @@ const DashboardPage: React.FC = () => {
   }, []);
 
   useEffect(() => { fetchPendingTasks(); }, [fetchPendingTasks]);
+
+  // 获取同步状态
+  useEffect(() => {
+    syncApi.status().then((data: any) => {
+      setSyncReady(data?.ready ?? false);
+    }).catch(() => setSyncReady(false));
+  }, []);
 
   if (error && !summary) {
     return (
@@ -289,6 +298,31 @@ const DashboardPage: React.FC = () => {
 
         {/* 指标卡片 */}
         {renderCards()}
+
+        {/* 快捷入口 */}
+        <Row gutter={[8, 8]} style={{ marginBottom: 12 }}>
+          <Col xs={12} sm={6} md={4}>
+            <Card size="small" hoverable onClick={() => navigate('/resource-trend')} style={{ cursor: 'pointer' }}>
+              <Statistic title="资源趋势" value="查看" prefix={<LineChartOutlined />} valueStyle={{ fontSize: 15, color: '#1890ff' }} />
+            </Card>
+          </Col>
+          <Col xs={12} sm={6} md={4}>
+            <Card size="small" hoverable onClick={() => navigate('/regions')} style={{ cursor: 'pointer' }}>
+              <Statistic title="CCE同步" value={syncReady ? '就绪' : '待配'} prefix={<SyncOutlined />}
+                valueStyle={{ fontSize: 15, color: syncReady ? '#52c41a' : '#fa8c16' }} />
+            </Card>
+          </Col>
+          <Col xs={12} sm={6} md={4}>
+            <Card size="small" hoverable onClick={() => navigate('/gap')} style={{ cursor: 'pointer' }}>
+              <Statistic title="缺口分析" value="查看" prefix={<WarningOutlined />} valueStyle={{ fontSize: 15, color: '#ff4d4f' }} />
+            </Card>
+          </Col>
+          <Col xs={12} sm={6} md={4}>
+            <Card size="small" hoverable onClick={() => navigate('/supplies')} style={{ cursor: 'pointer' }}>
+              <Statistic title="供应管理" value="进入" prefix={<CloudOutlined />} valueStyle={{ fontSize: 15, color: '#722ed1' }} />
+            </Card>
+          </Col>
+        </Row>
 
         {/* 待处理事项 + 快捷操作 */}
         {pendingTasks && pendingTasks.total_warnings > 0 && (

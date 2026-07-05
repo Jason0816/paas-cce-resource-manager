@@ -6,6 +6,7 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, SyncOutlined, SettingOutlin
 import { regionApi } from '../../api/regions';
 import { syncApi } from '../../api/sync';
 import { syncScheduleApi } from '../../api/syncSchedules';
+import EmptyGuide from '../../components/EmptyGuide';
 import { useRegion } from '../../contexts/RegionContext';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { Region, RegionCreate, RegionUpdate, SyncScheduleItem } from '../../types';
@@ -200,7 +201,8 @@ const RegionList: React.FC = () => {
           </Button>
         </Tooltip>
       </div>
-      <Table rowKey="id" columns={resizableColumns} components={components} dataSource={regions} loading={loading} scroll={{ x: 'max-content' }} />
+      <Table rowKey="id" columns={resizableColumns} components={components} dataSource={regions} loading={loading} scroll={{ x: 'max-content' }}
+        locale={{ emptyText: <EmptyGuide description="暂无区域" actionLabel="添加区域" onAction={handleAdd} /> }} />
       <Modal
         title={editingRegion ? '编辑区域' : '添加区域'}
         open={modalOpen}

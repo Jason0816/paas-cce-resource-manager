@@ -1,13 +1,17 @@
 """审计日志服务"""
 
+import logging
 from datetime import datetime
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from models.audit_log import AuditLog
 
+logger = logging.getLogger(__name__)
+
 
 def log_operation(db: Session, operation: str, target_type: str, target_id: int | None = None, detail: str | None = None):
     """记录审计日志"""
+    logger.info("log_operation: operation=%s, target_type=%s, target_id=%s", operation, target_type, target_id)
     log = AuditLog(operation=operation, target_type=target_type, target_id=target_id, detail=detail)
     db.add(log)
     db.commit()
@@ -23,6 +27,7 @@ def get_logs(
     end_time: str | None = None,
 ):
     """分页查询审计日志"""
+    logger.info("get_logs: page=%s, page_size=%s, operation=%s, target_type=%s", page, page_size, operation, target_type)
     query = db.query(AuditLog)
     if operation:
         query = query.filter(AuditLog.operation == operation)
@@ -33,13 +38,13 @@ def get_logs(
             dt = datetime.fromisoformat(start_time)
             query = query.filter(AuditLog.timestamp >= dt)
         except ValueError:
-            pass
+            logger.warning("get_logs: invalid start_time format: %s", start_time)
     if end_time:
         try:
             dt = datetime.fromisoformat(end_time)
             query = query.filter(AuditLog.timestamp <= dt)
         except ValueError:
-            pass
+            logger.warning("get_logs: invalid end_time format: %s", end_time)
     query = query.order_by(AuditLog.timestamp.desc())
     total = query.count()
     items = query.offset((page - 1) * page_size).limit(page_size).all()

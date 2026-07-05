@@ -1,5 +1,6 @@
 """排序服务：批量重排序、提升/降级"""
 
+import logging
 from sqlalchemy.orm import Session
 from models.business import Business
 from models.sub_process import SubProcess
@@ -9,6 +10,8 @@ from models.supply_allocation import SupplyAllocation
 from schemas.business import ReorderItem, ReorderResult, PromoteResponse, DemoteResponse
 from schemas.sub_process import SubProcessCascadeInfo
 from services.audit_service import log_operation
+
+logger = logging.getLogger(__name__)
 
 
 def validate_reorder_items(db: Session, items: list[ReorderItem]) -> str | None:
@@ -50,6 +53,7 @@ def sync_sub_process_relations(db: Session, sub_process_id: int, new_business_id
 
 
 def batch_reorder(db: Session, items: list[ReorderItem]) -> ReorderResult:
+    logger.info("batch_reorder: items_count=%s", len(items))
     updated_count = 0
     reassigned_count = 0
     for item in items:
@@ -73,11 +77,14 @@ def batch_reorder(db: Session, items: list[ReorderItem]) -> ReorderResult:
 
 
 def promote_sub_process(db: Session, sub_process_id: int) -> tuple[PromoteResponse | None, str | None]:
+    logger.info("promote_sub_process: sub_process_id=%s", sub_process_id)
     sp = db.query(SubProcess).filter(SubProcess.id == sub_process_id, SubProcess.is_deleted == False).first()
     if not sp:
+        logger.warning("promote_sub_process: sub_process_id=%s not found", sub_process_id)
         return None, "子流程不存在"
     existing_biz = db.query(Business).filter(Business.name == sp.name, Business.is_deleted == False).first()
     if existing_biz:
+        logger.warning("promote_sub_process: business name=%s already exists", sp.name)
         return None, f"已存在同名业务'{sp.name}'，提升失败"
     max_sort = db.query(Business).filter(Business.is_deleted == False).order_by(Business.sort_order.desc()).first()
     next_sort = (max_sort.sort_order + 1) if max_sort else 0
@@ -99,17 +106,22 @@ def promote_sub_process(db: Session, sub_process_id: int) -> tuple[PromoteRespon
 
 
 def demote_business(db: Session, business_id: int, target_business_id: int) -> tuple[DemoteResponse | None, str | None]:
+    logger.info("demote_business: business_id=%s, target_business_id=%s", business_id, target_business_id)
     biz = db.query(Business).filter(Business.id == business_id, Business.is_deleted == False).first()
     if not biz:
+        logger.warning("demote_business: business_id=%s not found", business_id)
         return None, "业务不存在"
     target_biz = db.query(Business).filter(Business.id == target_business_id, Business.is_deleted == False).first()
     if not target_biz:
+        logger.warning("demote_business: target_business_id=%s not found", target_business_id)
         return None, "目标业务不存在"
     sp_count = db.query(SubProcess).filter(SubProcess.business_id == business_id, SubProcess.is_deleted == False).count()
     if sp_count > 0:
+        logger.warning("demote_business: business_id=%s has %s sub_processes, cannot demote", business_id, sp_count)
         return None, f"该业务下存在{sp_count}个子流程，无法降级"
     conflict = db.query(SubProcess).filter(SubProcess.business_id == target_business_id, SubProcess.name == biz.name, SubProcess.is_deleted == False).first()
     if conflict:
+        logger.warning("demote_business: target business already has sub_process name=%s", biz.name)
         return None, f"目标业务下已存在同名子流程'{biz.name}'"
     max_sp_sort = db.query(SubProcess).filter(SubProcess.business_id == target_business_id, SubProcess.is_deleted == False).order_by(SubProcess.sort_order.desc()).first()
     next_sp_sort = (max_sp_sort.sort_order + 1) if max_sp_sort else 0

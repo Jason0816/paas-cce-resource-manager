@@ -4,6 +4,7 @@
 仅在用户主动点击"同步"时调用，不会频繁访问API。
 """
 
+import logging
 from datetime import datetime
 from sqlalchemy.orm import Session
 from models.region import Region
@@ -12,6 +13,8 @@ from models.node_pool import NodePool
 from models.spec import Spec
 from services.audit_service import log_operation
 from config import HUAWEI_AK, HUAWEI_SK, HUAWEI_PROJECT_ID, SYNC_REGIONS
+
+logger = logging.getLogger(__name__)
 
 
 def _build_cce_client(region_id: str):
@@ -365,6 +368,7 @@ def sync_region_resources(db: Session, region_id: str, region_db_id: int) -> dic
     Returns:
         同步结果统计
     """
+    logger.info("sync_region_resources: region_id=%s, region_db_id=%s", region_id, region_db_id)
     client = _build_cce_client(region_id)
 
     stats = {"clusters": 0, "node_pools": 0, "nodes": 0}
@@ -495,6 +499,7 @@ def sync_all_regions(db: Session) -> dict:
     Returns:
         总同步结果统计
     """
+    logger.info("sync_all_regions: starting sync for all regions")
     if not HUAWEI_AK or not HUAWEI_SK:
         raise ValueError("华为云AK/SK未配置，请在config.py或环境变量HUAWEI_AK/HUAWEI_SK中设置")
 
@@ -525,6 +530,7 @@ def sync_all_regions(db: Session) -> dict:
             log_operation(db, "sync", "region", region.id,
                           f"同步Region {region.region_id}: {stats['clusters']}集群, {stats['node_pools']}节点池, {stats['nodes']}节点")
         except Exception as e:
+            logger.error("sync_all_regions: failed to sync region %s: %s", region.region_id, str(e), exc_info=True)
             total_stats["details"].append({
                 "region_id": region.region_id,
                 "region_name": region.name,

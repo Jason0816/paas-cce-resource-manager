@@ -1,5 +1,6 @@
 """需求CSV导入服务"""
 
+import logging
 import csv
 import io
 from sqlalchemy.orm import Session
@@ -9,6 +10,8 @@ from models.spec import Spec
 from schemas.requirement_import import ImportErrorItem, ImportResult
 from services.audit_service import log_operation
 
+logger = logging.getLogger(__name__)
+
 MAX_ROWS = 500
 
 
@@ -17,6 +20,7 @@ def download_template() -> str:
 
 
 def import_requirements(db: Session, business_id: int, file_content: bytes, sub_process_id: int | None = None) -> ImportResult:
+    logger.info("import_requirements: business_id=%s, sub_process_id=%s", business_id, sub_process_id)
     biz = db.query(Business).filter(Business.id == business_id, Business.is_deleted == False).first()
     if not biz:
         return ImportResult(fail_count=1, errors=[ImportErrorItem(row=0, spec="", reason="业务不存在")])
@@ -33,6 +37,7 @@ def import_requirements(db: Session, business_id: int, file_content: bytes, sub_
         try:
             text = file_content.decode("gbk")
         except UnicodeDecodeError:
+            logger.warning("import_requirements: unsupported file encoding for business_id=%s", business_id)
             return ImportResult(fail_count=1, errors=[ImportErrorItem(row=0, spec="", reason="文件编码不支持，请使用UTF-8编码")])
 
     reader = csv.reader(io.StringIO(text))

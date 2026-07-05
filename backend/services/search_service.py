@@ -1,5 +1,6 @@
 """全局搜索服务"""
 
+import logging
 from sqlalchemy.orm import Session
 from models.business import Business
 from models.spec import Spec
@@ -7,8 +8,11 @@ from models.cluster import Cluster
 from models.region import Region
 from schemas.search import SearchItem, SearchGroup
 
+logger = logging.getLogger(__name__)
+
 
 def global_search(db: Session, keyword: str) -> list[SearchGroup]:
+    logger.info("global_search: keyword=%s", keyword)
     pattern = f"%{keyword}%"
     groups: list[SearchGroup] = []
 

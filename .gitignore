@@ -48,3 +48,6 @@ node_modules/
 
 # ===== Docker =====
 .docker/
+
+# ===== Docker 持久化数据 =====
+data/

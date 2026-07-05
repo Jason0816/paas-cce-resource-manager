@@ -1,8 +1,17 @@
 """应用配置"""
 
 import os
+from pathlib import Path
 
-DATABASE_URL: str = "sqlite:///./cce_manager.db"
+# 解析数据库路径并确保目录存在
+_default_db_path = os.getenv("DATABASE_URL", "sqlite:///./data/cce_manager.db")
+# 提取文件路径部分，确保父目录存在
+if _default_db_path.startswith("sqlite:///"):
+    _file_part = _default_db_path[len("sqlite:///"):]
+    _db_path = Path(_file_part)
+    _db_path.parent.mkdir(parents=True, exist_ok=True)
+
+DATABASE_URL: str = _default_db_path
 APP_TITLE: str = "CCE Resource Manager"
 APP_VERSION: str = "1.0.0"
 CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5175", "http://127.0.0.1:5175"]

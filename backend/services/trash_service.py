@@ -1,5 +1,6 @@
 """回收站服务：软删除/恢复/永久删除"""
 
+import logging
 from datetime import datetime
 from sqlalchemy.orm import Session
 from models.business import Business
@@ -8,10 +9,14 @@ from models.business_requirement import BusinessRequirement
 from schemas.trash import TrashItem
 from services.audit_service import log_operation
 
+logger = logging.getLogger(__name__)
+
 
 def soft_delete_business(db: Session, business_id: int) -> tuple[bool, str | None]:
+    logger.info("soft_delete_business: business_id=%s", business_id)
     biz = db.query(Business).filter(Business.id == business_id, Business.is_deleted == False).first()
     if not biz:
+        logger.warning("soft_delete_business: business_id=%s not found or already deleted", business_id)
         return False, "业务不存在或已删除"
     now = datetime.now()
     biz.is_deleted = True
@@ -28,8 +33,10 @@ def soft_delete_business(db: Session, business_id: int) -> tuple[bool, str | Non
 
 
 def soft_delete_sub_process(db: Session, sub_process_id: int) -> tuple[bool, str | None]:
+    logger.info("soft_delete_sub_process: sub_process_id=%s", sub_process_id)
     sp = db.query(SubProcess).filter(SubProcess.id == sub_process_id, SubProcess.is_deleted == False).first()
     if not sp:
+        logger.warning("soft_delete_sub_process: sub_process_id=%s not found or already deleted", sub_process_id)
         return False, "子流程不存在或已删除"
     now = datetime.now()
     sp.is_deleted = True
@@ -43,8 +50,10 @@ def soft_delete_sub_process(db: Session, sub_process_id: int) -> tuple[bool, str
 
 
 def soft_delete_requirement(db: Session, req_id: int) -> tuple[bool, str | None]:
+    logger.info("soft_delete_requirement: req_id=%s", req_id)
     req = db.query(BusinessRequirement).filter(BusinessRequirement.id == req_id, BusinessRequirement.is_deleted == False).first()
     if not req:
+        logger.warning("soft_delete_requirement: req_id=%s not found or already deleted", req_id)
         return False, "需求条目不存在或已删除"
     now = datetime.now()
     req.is_deleted = True
@@ -80,6 +89,7 @@ def list_trash(db: Session, entity_type: str | None = None) -> list[TrashItem]:
 
 
 def restore(db: Session, entity_type: str, entity_id: int) -> tuple[bool, str | None]:
+    logger.info("restore: entity_type=%s, entity_id=%s", entity_type, entity_id)
     if entity_type == "business":
         biz = db.query(Business).filter(Business.id == entity_id, Business.is_deleted == True).first()
         if not biz:
@@ -135,6 +145,7 @@ def restore(db: Session, entity_type: str, entity_id: int) -> tuple[bool, str | 
 
 
 def permanent_delete(db: Session, entity_type: str, entity_id: int) -> tuple[bool, str | None]:
+    logger.info("permanent_delete: entity_type=%s, entity_id=%s", entity_type, entity_id)
     if entity_type == "business":
         biz = db.query(Business).filter(Business.id == entity_id, Business.is_deleted == True).first()
         if not biz:

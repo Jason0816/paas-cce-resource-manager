@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { auditLogApi, AuditLogPageResult, AuditStatItem } from '../../api/auditLogs';
 import { AuditLog } from '../../types';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import EmptyGuide from '../../components/EmptyGuide';
 import dayjs from 'dayjs';
 import type { ColumnsType } from 'antd/es/table';
 
@@ -129,6 +130,7 @@ const AuditLogList: React.FC = () => {
             dataSource={logs}
             loading={loading}
             scroll={{ x: 'max-content' }}
+            locale={{ emptyText: <EmptyGuide description="暂无操作日志" /> }}
             pagination={{
               current: page,
               pageSize,

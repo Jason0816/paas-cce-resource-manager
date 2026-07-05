@@ -5,7 +5,7 @@ import {
   Select, DatePicker, Card, Spin, Empty, Space, Typography, Alert, Button,
   Segmented, Table,
 } from 'antd';
-import { ReloadOutlined, LineChartOutlined, TableOutlined } from '@ant-design/icons';
+import { ReloadOutlined, LineChartOutlined, TableOutlined, DownloadOutlined } from '@ant-design/icons';
 import ReactECharts from 'echarts-for-react';
 import { syncHistoryApi } from '../../api/syncHistory';
 import { useRegion } from '../../contexts/RegionContext';
@@ -52,6 +52,26 @@ interface TrendTableProps {
 const formatTableTime = (t: string) => dayjs(t).format('MM-DD HH:mm');
 
 const TrendTable: React.FC<TrendTableProps> = ({ timePoints, dimension, data }) => {
+  // ── CSV 导出 ──
+  const handleExportCSV = () => {
+    if (!timePoints.length || !data.length) return;
+    const headers = ['名称', ...timePoints.map(formatTableTime)];
+    const rows = data.map((row: any) => {
+      const name = dimension === 'node_pools'
+        ? `${row.__cluster || ''}/${row.__name || ''}`
+        : row.__name || '';
+      return [name, ...timePoints.map((tp) => row[tp] ?? 0)];
+    });
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `trend-${dimension}-${dayjs().format('YYYYMMDD-HHmmss')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   // ── 排序 + 计算集群名称合并 ──
   const sortedData = useMemo(() => {
     if (dimension !== 'node_pools') return data;
@@ -124,15 +144,22 @@ const TrendTable: React.FC<TrendTableProps> = ({ timePoints, dimension, data }) 
   const { columns, components } = useResizableColumns<any>(defaultColumns, 'resource-trend');
 
   return (
-    <Table
-      rowKey="__key"
-      columns={columns}
-      components={components}
-      dataSource={sortedData}
-      size="small"
-      scroll={{ x: 'max-content' }}
-      pagination={{ pageSize: 30, size: 'small', showSizeChanger: true, showTotal: (t) => `共 ${t} 行` }}
-    />
+    <>
+      <div style={{ marginBottom: 8, textAlign: 'right' }}>
+        <Button size="small" icon={<DownloadOutlined />} onClick={handleExportCSV}>
+          导出 CSV
+        </Button>
+      </div>
+      <Table
+        rowKey="__key"
+        columns={columns}
+        components={components}
+        dataSource={sortedData}
+        size="small"
+        scroll={{ x: 'max-content' }}
+        pagination={{ pageSize: 30, size: 'small', showSizeChanger: true, showTotal: (t) => `共 ${t} 行` }}
+      />
+    </>
   );
 };
 
@@ -150,6 +177,19 @@ interface TrendChartProps {
 const formatChartTime = (t: string) => dayjs(t).format('MM/DD HH:mm');
 
 const TrendChart: React.FC<TrendChartProps> = ({ timePoints, dimension, data, metric }) => {
+  const chartRef = useRef<any>(null);
+
+  const handleDownload = () => {
+    const instance = chartRef.current?.getEchartsInstance?.();
+    if (instance) {
+      const url = instance.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#fff' });
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `trend-${dimension}-${dayjs().format('YYYYMMDD-HHmmss')}.png`;
+      a.click();
+    }
+  };
+
   const option = (() => {
     const times = timePoints.map(formatChartTime);
 
@@ -225,7 +265,17 @@ const TrendChart: React.FC<TrendChartProps> = ({ timePoints, dimension, data, me
 
   if (!option) return <Empty description="暂无图表数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />;
 
-  return <ReactECharts option={option} style={{ height: 450 }} notMerge lazyUpdate />;
+  return (
+    <div style={{ position: 'relative' }}>
+      <Button
+        size="small" icon={<DownloadOutlined />} onClick={handleDownload}
+        style={{ position: 'absolute', top: 0, right: 0, zIndex: 10 }}
+      >
+        导出图片
+      </Button>
+      <ReactECharts ref={chartRef} option={option} style={{ height: 450 }} notMerge lazyUpdate />
+    </div>
+  );
 };
 
 // ════════════════════════════════════════════════════════════
@@ -233,11 +283,10 @@ const TrendChart: React.FC<TrendChartProps> = ({ timePoints, dimension, data, me
 // ════════════════════════════════════════════════════════════
 
 const ResourceTrend: React.FC = () => {
-  const { regions } = useRegion();
+  const { regions, selectedRegionId, setSelectedRegionId } = useRegion();
 
   // 筛选状态
   const [dimension, setDimension] = useState<TrendDimension>('region');
-  const [selectedRegionId, setSelectedRegionId] = useState<number | undefined>(undefined);
   const [metric, setMetric] = useState<string>('cluster_count');
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('chart');
@@ -251,13 +300,6 @@ const ResourceTrend: React.FC = () => {
 
   const abortRef = useRef<AbortController | null>(null);
   const lastFetchKey = useRef<string>('');
-
-  // 默认 region
-  useEffect(() => {
-    if (!selectedRegionId && regions.length > 0) {
-      setSelectedRegionId(regions[0].id);
-    }
-  }, [regions, selectedRegionId]);
 
   // 获取数据
   const fetchData = useCallback(async () => {
@@ -384,15 +426,6 @@ const ResourceTrend: React.FC = () => {
               value={dimension}
               onChange={(val) => setDimension(val as TrendDimension)}
               options={DIMENSION_OPTIONS}
-            />
-
-            <span style={{ fontSize: 13, color: '#666', marginLeft: 8 }}>区域：</span>
-            <Select
-              style={{ width: 200 }}
-              placeholder="选择区域"
-              value={selectedRegionId}
-              onChange={(v) => setSelectedRegionId(v)}
-              options={regions.map((r) => ({ label: `${r.name} (${r.region_id})`, value: r.id }))}
             />
 
             {dimension === 'region' && (

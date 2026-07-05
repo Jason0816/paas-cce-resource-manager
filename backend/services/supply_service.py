@@ -1,5 +1,6 @@
 """供应管理服务"""
 
+import logging
 from datetime import date as date_type
 from sqlalchemy.orm import Session
 from models.supply import Supply
@@ -7,6 +8,8 @@ from models.region import Region
 from models.spec import Spec
 from schemas.supply import SupplyCreate, SupplyUpdate, SupplyResponse
 from services.audit_service import log_operation
+
+logger = logging.getLogger(__name__)
 
 
 def get_supplies(db: Session, region_id: int | None = None, page: int = 1, page_size: int = 20) -> dict:
@@ -29,6 +32,7 @@ def get_supplies(db: Session, region_id: int | None = None, page: int = 1, page_
 
 
 def create_supply(db: Session, data: SupplyCreate) -> SupplyResponse:
+    logger.info("create_supply: region_id=%s, spec=%s, qty=%s", data.region_id, data.spec, data.available_quantity)
     region = db.query(Region).filter(Region.id == data.region_id).first()
     if not region:
         raise ValueError("Region不存在")
@@ -69,6 +73,7 @@ def create_supply(db: Session, data: SupplyCreate) -> SupplyResponse:
 
 
 def update_supply(db: Session, supply_id: int, data: SupplyUpdate) -> SupplyResponse:
+    logger.info("update_supply: supply_id=%s", supply_id)
     supply = db.query(Supply).filter(Supply.id == supply_id).first()
     if not supply:
         raise ValueError("供应记录不存在")
@@ -103,6 +108,7 @@ def update_supply(db: Session, supply_id: int, data: SupplyUpdate) -> SupplyResp
 
 
 def delete_supply(db: Session, supply_id: int) -> None:
+    logger.info("delete_supply: supply_id=%s", supply_id)
     supply = db.query(Supply).filter(Supply.id == supply_id).first()
     if not supply:
         raise ValueError("供应记录不存在")

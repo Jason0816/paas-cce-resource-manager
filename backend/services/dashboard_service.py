@@ -1,5 +1,6 @@
 """仪表盘服务"""
 
+import logging
 from datetime import date as date_type, timedelta
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -21,6 +22,8 @@ from schemas.dashboard import (
 )
 from models.sub_process import SubProcess
 from services.gap_service import calculate_all_gaps, calculate_business_gap, _get_pool_default_spec, _get_pool_effective_count
+
+logger = logging.getLogger(__name__)
 
 
 def _calculate_cards(db, region_id, source, target_date, demand_by_spec, allocation_by_spec, supply_by_spec, all_reqs, cluster_ids, gaps, spec_map, overall_satisfaction_rate):
@@ -208,6 +211,7 @@ def _calculate_gap_details(db, gaps, supply_by_spec, include_supply):
 
 def get_summary(db: Session, region_id: int | None = None, include_supply: bool = False, source: str = "manual", target_date: str | None = None) -> DashboardSummary:
     """获取仪表盘汇总数据"""
+    logger.info("get_summary: region_id=%s, include_supply=%s, source=%s, target_date=%s", region_id, include_supply, source, target_date)
     # === 基础统计 ===
     cluster_query = db.query(Cluster)
     if region_id is not None:
@@ -380,6 +384,7 @@ def get_summary(db: Session, region_id: int | None = None, include_supply: bool 
 
 def get_pending_tasks(db: Session, satisfaction_threshold: float = 0.6) -> PendingTasks:
     """获取待处理事项"""
+    logger.info("get_pending_tasks: satisfaction_threshold=%s", satisfaction_threshold)
     from models.node_pool import NodePoolTag
 
     # 1. 低满足率业务

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Table, Button, Select, Popconfirm, message, Space, Tag } from 'antd';
 import { UndoOutlined, DeleteOutlined } from '@ant-design/icons';
 import { trashApi } from '../../api/trash';
+import EmptyGuide from '../../components/EmptyGuide';
 import { TrashItem } from '../../types';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import type { ColumnsType } from 'antd/es/table';
@@ -105,6 +106,7 @@ const TrashPage: React.FC = () => {
         loading={loading}
         scroll={{ x: 'max-content' }}
         size="small"
+        locale={{ emptyText: <EmptyGuide description="回收站为空" /> }}
       />
     </div>
   );

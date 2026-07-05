@@ -1,5 +1,6 @@
 """子流程管理服务"""
 
+import logging
 from sqlalchemy.orm import Session
 from models.sub_process import SubProcess
 from models.business import Business
@@ -8,12 +9,15 @@ from models.node_pool import NodePoolTag
 from models.supply_allocation import SupplyAllocation
 from services.audit_service import log_operation
 
+logger = logging.getLogger(__name__)
+
 
 def get_sub_processes(db: Session, business_id: int) -> list[SubProcess]:
     return db.query(SubProcess).filter(SubProcess.business_id == business_id, SubProcess.is_deleted == False).order_by(SubProcess.sort_order, SubProcess.id).all()
 
 
 def create_sub_process(db: Session, business_id: int, name: str, description: str = "") -> tuple[SubProcess | None, str | None]:
+    logger.info("create_sub_process: business_id=%s, name=%s", business_id, name)
     business = db.query(Business).filter(Business.id == business_id, Business.is_deleted == False).first()
     if not business:
         return None, "业务不存在"
@@ -31,6 +35,7 @@ def create_sub_process(db: Session, business_id: int, name: str, description: st
 
 
 def update_sub_process(db: Session, sub_process_id: int, name: str | None = None, description: str | None = None) -> tuple[SubProcess | None, str | None]:
+    logger.info("update_sub_process: sub_process_id=%s, name=%s", sub_process_id, name)
     sp = db.query(SubProcess).filter(SubProcess.id == sub_process_id, SubProcess.is_deleted == False).first()
     if not sp:
         return None, "子流程不存在"
@@ -48,6 +53,7 @@ def update_sub_process(db: Session, sub_process_id: int, name: str | None = None
 
 
 def delete_sub_process(db: Session, sub_process_id: int) -> tuple[bool, str | None]:
+    logger.info("delete_sub_process: sub_process_id=%s", sub_process_id)
     sp = db.query(SubProcess).filter(SubProcess.id == sub_process_id, SubProcess.is_deleted == False).first()
     if not sp:
         return False, "子流程不存在"
@@ -61,6 +67,7 @@ def delete_sub_process(db: Session, sub_process_id: int) -> tuple[bool, str | No
 
 
 def move_sub_process(db: Session, sub_process_id: int, target_business_id: int) -> tuple[SubProcess | None, str | None]:
+    logger.info("move_sub_process: sub_process_id=%s, target_business_id=%s", sub_process_id, target_business_id)
     sp = db.query(SubProcess).filter(SubProcess.id == sub_process_id, SubProcess.is_deleted == False).first()
     if not sp:
         return None, "子流程不存在"

@@ -1,8 +1,9 @@
 """数据库连接与会话管理"""
 
 import random
+from contextlib import contextmanager
 from sqlalchemy import create_engine, text, inspect
-from sqlalchemy.orm import sessionmaker, DeclarativeBase
+from sqlalchemy.orm import sessionmaker, DeclarativeBase, Session
 
 from config import DATABASE_URL
 
@@ -21,6 +22,24 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+@contextmanager
+def transaction(db: Session):
+    """事务上下文管理器 — 自动 commit/rollback。
+
+    用法:
+        with transaction(db) as tx:
+            tx.add(some_model)
+            # 正常退出 → commit
+            # 异常退出 → rollback + re-raise
+    """
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def _run_migrations():
@@ -188,6 +207,26 @@ def _run_migrations():
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE sync_snapshots ADD COLUMN created_at DATETIME"))
                 conn.execute(text("UPDATE sync_snapshots SET created_at = sync_time WHERE created_at IS NULL"))
+
+    # ── 补充缺失的 FK 索引（SQLite 不会自动为 FK 创建索引）──
+    # 使用 CREATE INDEX IF NOT EXISTS 确保幂等
+    fk_indexes = [
+        ("ix_br_business_id", "business_requirements", "business_id"),
+        ("ix_br_sub_process_id", "business_requirements", "sub_process_id"),
+        ("ix_cluster_region_id", "clusters", "region_id"),
+        ("ix_node_node_pool_id", "nodes", "node_pool_id"),
+        ("ix_srr_business_id", "spec_replace_rules", "business_id"),
+        ("ix_ss_region_id", "sync_schedules", "region_id"),
+        ("ix_supply_region_id", "supplies", "region_id"),
+        ("ix_sa_supply_id", "supply_allocations", "supply_id"),
+        ("ix_prr_business_id", "production_resource_rates", "business_id"),
+        ("ix_prr_spec", "production_resource_rates", "spec"),
+    ]
+    with engine.begin() as conn:
+        for idx_name, table, column in fk_indexes:
+            conn.execute(text(
+                f"CREATE INDEX IF NOT EXISTS {idx_name} ON {table}({column})"
+            ))
 
 
 def _init_supply_data():

@@ -1,5 +1,6 @@
 """Gap计算引擎"""
 
+import logging
 from datetime import date as date_type
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -17,6 +18,8 @@ from schemas.gap import (
     BusinessGapResult, SpecGap, ReplacementOption, RegionAllocationDetail, SupplyAllocationDetail,
     SubProcessGapResult, BusinessSubProcessGapResult, GapAllBySourceResponse,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _get_pool_sharing_counts(db: Session, pool_ids: list[int], sub_process_id: int | None = None) -> dict[int, int]:
@@ -272,6 +275,7 @@ def _compute_gap_from_maps(
 
 
 def calculate_business_gap(db: Session, business_id: int, region_id: int | None = None, mode: str = "current", granularity: str = "business", source: str = "all", target_date: str | None = None) -> BusinessGapResult | BusinessSubProcessGapResult | None:
+    logger.info("calculate_business_gap: business_id=%s, region_id=%s, mode=%s, granularity=%s, source=%s, target_date=%s", business_id, region_id, mode, granularity, source, target_date)
     business = db.query(Business).filter(Business.id == business_id, Business.is_deleted == False).first()
     if not business:
         return None
@@ -427,6 +431,7 @@ def _calculate_sub_process_granularity(db: Session, business: Business, region_i
 
 
 def calculate_all_gaps(db: Session, region_id: int | None = None, mode: str = "current", granularity: str = "business", source: str = "all", target_date: str | None = None) -> list[BusinessGapResult] | list[BusinessSubProcessGapResult] | GapAllBySourceResponse:
+    logger.info("calculate_all_gaps: region_id=%s, mode=%s, granularity=%s, source=%s, target_date=%s", region_id, mode, granularity, source, target_date)
     if source == "all":
         manual_results = []
         calculated_results = []

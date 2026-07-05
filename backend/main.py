@@ -1,10 +1,26 @@
 """CCE Resource Manager - FastAPI应用入口"""
 
-from fastapi import FastAPI
+import logging
+import traceback
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from config import APP_TITLE, APP_VERSION, CORS_ORIGINS
 from database import init_db
+from utils.error_codes import (
+    ERR_VALIDATION, ERR_INTERNAL, ERR_NOT_FOUND,
+)
+
+# 配置日志
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("dprm")
 
 app = FastAPI(title=APP_TITLE, version=APP_VERSION)
 
@@ -16,6 +32,52 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ════════════════════════════════════════════════════════════
+# 全局异常处理
+# ════════════════════════════════════════════════════════════
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Pydantic / FastAPI 参数校验失败"""
+    errors = []
+    for err in exc.errors():
+        field = " -> ".join(str(loc) for loc in err["loc"])
+        errors.append(f"{field}: {err['msg']}")
+    detail = "; ".join(errors) if errors else "请求参数校验失败"
+    logger.warning(f"[ValidationError] {request.method} {request.url.path} — {detail}")
+    return JSONResponse(
+        status_code=422,
+        content={"code": ERR_VALIDATION.code, "data": None, "message": detail},
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    """HTTP 标准异常（404 等）"""
+    if exc.status_code == 404:
+        return JSONResponse(
+            status_code=404,
+            content={"code": ERR_NOT_FOUND.code, "data": None, "message": f"接口不存在: {request.url.path}"},
+        )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"code": 9000 + exc.status_code, "data": None, "message": exc.detail},
+    )
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """全局未捕获异常 — 记录完整堆栈，返回统一错误结构"""
+    logger.error(
+        f"[UnhandledError] {request.method} {request.url.path}\n"
+        f"{traceback.format_exc()}"
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"code": ERR_INTERNAL.code, "data": None, "message": "服务器内部错误，请查看日志"},
+    )
 
 
 @app.on_event("startup")

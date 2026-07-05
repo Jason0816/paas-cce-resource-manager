@@ -10,7 +10,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.jobstores.base import JobLookupError
 
-from database import SessionLocal
+from database import SessionLocal, transaction
 from models.sync_schedule import SyncSchedule
 from models.sync_snapshot import SyncSnapshot, SyncSnapshotNodePool
 from models.region import Region
@@ -124,20 +124,19 @@ def _sync_job(region_db_id: int, region_id_str: str):
     """定时同步任务函数 — 在 APScheduler 线程中执行"""
     db = SessionLocal()
     try:
-        logger.info(f"[SyncScheduler] 开始同步 Region id={region_db_id} ({region_id_str})")
-        stats = sync_region_resources(db, region_id_str, region_db_id)
-        _generate_snapshot(db, region_db_id, raw_stats={
-            "clusters": stats.get("clusters", 0),
-            "node_pools": stats.get("node_pools", 0),
-            "nodes": stats.get("nodes", 0),
-        })
-        db.commit()
-        log_operation(db, "sync", "region", region_db_id,
-                      f"定时同步 Region {region_id_str}: {stats.get('clusters', 0)}集群, "
-                      f"{stats.get('node_pools', 0)}节点池, {stats.get('nodes', 0)}节点")
+        with transaction(db):
+            logger.info(f"[SyncScheduler] 开始同步 Region id={region_db_id} ({region_id_str})")
+            stats = sync_region_resources(db, region_id_str, region_db_id)
+            _generate_snapshot(db, region_db_id, raw_stats={
+                "clusters": stats.get("clusters", 0),
+                "node_pools": stats.get("node_pools", 0),
+                "nodes": stats.get("nodes", 0),
+            })
+            log_operation(db, "sync", "region", region_db_id,
+                          f"定时同步 Region {region_id_str}: {stats.get('clusters', 0)}集群, "
+                          f"{stats.get('node_pools', 0)}节点池, {stats.get('nodes', 0)}节点")
         logger.info(f"[SyncScheduler] 同步完成 Region id={region_db_id}")
     except Exception as e:
-        db.rollback()
         logger.error(f"[SyncScheduler] 同步失败 Region id={region_db_id}: {e}")
     finally:
         db.close()
@@ -152,6 +151,20 @@ def init_scheduler():
     if not scheduler.running:
         scheduler.start()
         logger.info("[SyncScheduler] 后台调度器已启动")
+
+    # 添加每日快照清理任务（凌晨 3 点）
+    cleanup_job_id = "snapshot_cleanup"
+    if not scheduler.get_job(cleanup_job_id):
+        from services.snapshot_cleanup import cleanup_old_snapshots
+        from apscheduler.triggers.cron import CronTrigger
+        scheduler.add_job(
+            cleanup_old_snapshots,
+            trigger=CronTrigger.from_crontab("0 3 * * *", timezone="Asia/Shanghai"),
+            id=cleanup_job_id,
+            replace_existing=True,
+            max_instances=1,
+        )
+        logger.info("[SyncScheduler] 已添加每日快照清理任务 (每天 03:00)")
 
     db = SessionLocal()
     try:
@@ -220,19 +233,18 @@ def trigger_sync_now(region_db_id: int, region_id_str: str):
     """立即触发一次同步（在调用线程中同步执行），完成后生成快照"""
     db = SessionLocal()
     try:
-        stats = sync_region_resources(db, region_id_str, region_db_id)
-        _generate_snapshot(db, region_db_id, raw_stats={
-            "clusters": stats.get("clusters", 0),
-            "node_pools": stats.get("node_pools", 0),
-            "nodes": stats.get("nodes", 0),
-        })
-        db.commit()
-        log_operation(db, "sync", "region", region_db_id,
-                      f"手动触发同步 Region {region_id_str}: {stats.get('clusters', 0)}集群, "
-                      f"{stats.get('node_pools', 0)}节点池, {stats.get('nodes', 0)}节点")
+        with transaction(db):
+            stats = sync_region_resources(db, region_id_str, region_db_id)
+            _generate_snapshot(db, region_db_id, raw_stats={
+                "clusters": stats.get("clusters", 0),
+                "node_pools": stats.get("node_pools", 0),
+                "nodes": stats.get("nodes", 0),
+            })
+            log_operation(db, "sync", "region", region_db_id,
+                          f"手动触发同步 Region {region_id_str}: {stats.get('clusters', 0)}集群, "
+                          f"{stats.get('node_pools', 0)}节点池, {stats.get('nodes', 0)}节点")
         return stats
     except Exception as e:
-        db.rollback()
         raise e
     finally:
         db.close()

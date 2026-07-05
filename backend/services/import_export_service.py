@@ -1,5 +1,6 @@
 """数据导入导出服务"""
 
+import logging
 import base64
 import json
 import csv
@@ -22,8 +23,11 @@ from models.supply_allocation import SupplyAllocation
 from models.production_resource_rate import ProductionResourceRate
 from schemas.common import ImportResult
 
+logger = logging.getLogger(__name__)
+
 
 def import_data(db: Session, data_type: str, format: str, content: str, mode: str = "append") -> ImportResult:
+    logger.info("import_data: data_type=%s, format=%s, mode=%s", data_type, format, mode)
     success_count = 0
     fail_count = 0
     errors: list[str] = []
@@ -57,17 +61,21 @@ def import_data(db: Session, data_type: str, format: str, content: str, mode: st
             except Exception as e:
                 fail_count += 1
                 errors.append(str(e))
+                logger.error("import_data: failed to import item: %s", str(e), exc_info=True)
 
         db.commit()
     except json.JSONDecodeError:
+        logger.warning("import_data: JSON format error")
         return ImportResult(success_count=0, fail_count=0, errors=["JSON格式错误"])
     except Exception as e:
+        logger.error("import_data: %s", str(e), exc_info=True)
         return ImportResult(success_count=0, fail_count=0, errors=[str(e)])
 
     return ImportResult(success_count=success_count, fail_count=fail_count, errors=errors)
 
 
 def export_data(db: Session, data_type: str, format: str, modules: str | None = None) -> str | bytes:
+    logger.info("export_data: data_type=%s, format=%s, modules=%s", data_type, format, modules)
     if data_type == "all" or modules:
         data = _export_all(db, modules)
     else:

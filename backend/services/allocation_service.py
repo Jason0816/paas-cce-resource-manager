@@ -1,5 +1,6 @@
 """自动分配算法引擎"""
 
+import logging
 from datetime import date as date_type
 from copy import deepcopy
 from sqlalchemy.orm import Session
@@ -16,6 +17,8 @@ from models.sub_process import SubProcess
 from services.gap_service import calculate_business_gap
 from services.audit_service import log_operation
 
+logger = logging.getLogger(__name__)
+
 
 def auto_allocate(db: Session, dry_run: bool = False, target_date: str | None = None) -> dict:
     """全局自动分配：贪心算法，生成默认分配方案
@@ -23,6 +26,7 @@ def auto_allocate(db: Session, dry_run: bool = False, target_date: str | None = 
     dry_run=True时不写入DB，仅返回拟分配方案。
     target_date 不为空时仅考虑该日期及之前的需求和供应。
     """
+    logger.info("auto_allocate: dry_run=%s, target_date=%s", dry_run, target_date)
     if not dry_run:
         db.query(SupplyAllocation).delete()
         db.flush()

@@ -6,7 +6,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - backend-data:/app
+      - ./data:/app/data
     environment:
       - HUAWEI_AK=${HUAWEI_AK:-}
       - HUAWEI_SK=${HUAWEI_SK:-}
@@ -23,5 +23,3 @@ services:
       - backend
     restart: unless-stopped
 
-volumes:
-  backend-data:
