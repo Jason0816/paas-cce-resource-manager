@@ -41,13 +41,13 @@ const MainLayout: React.FC = () => {
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      {/* 侧边导航栏 — 华为云深色背景 #1A1A1A */}
+      {/* 侧边导航栏 — 华为云控制台深色背景 #282B33，宽度 192px */}
       <Sider
         collapsible
         collapsed={collapsed}
         onCollapse={setCollapsed}
-        width={200}
-        style={{ background: '#1A1A1A' }}
+        width={192}
+        style={{ background: '#282B33' }}
       >
         <div className="huawei-sidebar-logo">
           <Title level={5} style={{ color: '#fff', margin: 0, fontSize: collapsed ? 14 : 16, fontWeight: 600 }}>
@@ -65,10 +65,10 @@ const MainLayout: React.FC = () => {
       </Sider>
 
       <Layout>
-        {/* 顶部 Header — 华为云深色背景 #1A1A1A，48px */}
+        {/* 顶部 Header — 华为云控制台深色背景 #282B33，48px */}
         <Header className="huawei-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ fontSize: 13, color: '#C8D0DC', whiteSpace: 'nowrap' }}>区域筛选</span>
+            <span style={{ fontSize: 12, color: '#ADB0B8', whiteSpace: 'nowrap' }}>区域筛选</span>
             <div className="huawei-region-select">
               <RegionSelector />
             </div>

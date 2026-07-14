@@ -34,10 +34,10 @@ const REGION_METRICS = [
 ];
 
 const LINE_COLORS = [
-  '#1476FF', '#389E0D', '#FA8C16', '#722ED1',
-  '#EB2F96', '#13C2C2', '#2F54EB', '#DE504E',
-  '#F759AB', '#5B8C00', '#08979C', '#D4380D', '#391085',
-  '#1E9FFF', '#FADB14',
+  '#5E7CE0', '#3AC295', '#E37D29', '#6E51E0',
+  '#E61C81', '#0BB8B2', '#5E7CE0', '#DE504E',
+  '#F759AB', '#5CB300', '#08979C', '#D4380D', '#391085',
+  '#33BCF2', '#FFB700',
 ];
 
 // ════════════════════════════════════════════════════════════
@@ -422,7 +422,7 @@ const ResourceTrend: React.FC = () => {
       <Card size="small" style={{ marginBottom: 16 }}>
         <Space wrap size="middle" style={{ width: '100%', justifyContent: 'space-between' }}>
           <Space wrap size="middle">
-            <span style={{ fontSize: 13, color: '#8C8C8C' }}>维度：</span>
+            <span style={{ fontSize: 13, color: '#575D6C' }}>维度：</span>
             <Segmented
               value={dimension}
               onChange={(val) => setDimension(val as TrendDimension)}
@@ -431,12 +431,12 @@ const ResourceTrend: React.FC = () => {
 
             {dimension === 'region' && (
               <>
-                <span style={{ fontSize: 13, color: '#8C8C8C' }}>指标：</span>
+                <span style={{ fontSize: 13, color: '#575D6C' }}>指标：</span>
                 <Select style={{ width: 120 }} value={metric} onChange={setMetric} options={REGION_METRICS} />
               </>
             )}
 
-            <span style={{ fontSize: 13, color: '#8C8C8C' }}>时间范围：</span>
+            <span style={{ fontSize: 13, color: '#575D6C' }}>时间范围：</span>
             <RangePicker
               value={dateRange}
               onChange={(dates) => setDateRange(dates as [Dayjs, Dayjs] | null)}

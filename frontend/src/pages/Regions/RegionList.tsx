@@ -262,7 +262,7 @@ const RegionList: React.FC = () => {
               <Input placeholder="0 */6 * * *" />
             </Form.Item>
           </Form>
-          <div style={{ fontSize: 12, color: '#8C8C8C', marginTop: 8 }}>
+          <div style={{ fontSize: 12, color: '#575D6C', marginTop: 8 }}>
             <p><b>Cron 表达式参考：</b></p>
             <p>每1小时: <code>0 */1 * * *</code></p>
             <p>每6小时: <code>0 */6 * * *</code></p>

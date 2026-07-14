@@ -1,10 +1,23 @@
-/* ===== 华为云控制台风格 — 全局样式覆盖 ===== */
+/* ===== 华为云控制台风格 — 全局样式覆盖 =====
+ *
+ * 颜色体系与华为云 Tiny3 控制台框架保持一致:
+ *   页面底色:      #EEF0F5
+ *   卡片白:        #FFFFFF
+ *   表头/悬停:     #F2F5FC
+ *   正文:          #252B3A
+ *   次要文字:      #575D6C
+ *   占位/弱化:     #8A8E99
+ *   边框:          #DFE1E6
+ *   控件边框:      #ADB0B8
+ *   主色:          #5E7CE0
+ *   导航深色:      #282B33
+ */
 
 /* 基础字体 */
 body {
-  font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+  font-family: "Helvetica", "Arial", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑", sans-serif;
   -webkit-font-smoothing: antialiased;
-  background: #F5F7FA;
+  background: #EEF0F5;
 }
 
 /* ── 侧边栏 Logo 区域 ── */
@@ -18,14 +31,14 @@ body {
 
 /* ── 侧边栏选中项左侧蓝色指示条 ── */
 .ant-menu-dark.ant-menu-inline .ant-menu-item-selected::after {
-  border-right: 3px solid #1476FF;
+  border-right: 3px solid #5E7CE0;
 }
 
 /* ── 顶部 Header ── */
 .huawei-header {
   height: 48px !important;
   line-height: 48px !important;
-  background: #1A1A1A !important;
+  background: #282B33 !important;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -39,15 +52,15 @@ body {
 .huawei-header .ant-select-selector {
   background: rgba(255,255,255,0.1) !important;
   border-color: rgba(255,255,255,0.15) !important;
-  color: #C8D0DC !important;
+  color: #ADB0B8 !important;
 }
 .huawei-header .ant-select-arrow {
-  color: #C8D0DC !important;
+  color: #ADB0B8 !important;
 }
 
 /* ── 内容区 ── */
 .huawei-content {
-  background: #F5F7FA !important;
+  background: #EEF0F5 !important;
   padding: 16px 20px !important;
   min-height: calc(100vh - 48px);
 }
@@ -55,19 +68,19 @@ body {
 /* ── 卡片 ── */
 .ant-card {
   border-radius: 2px !important;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08) !important;
-  border: 1px solid #E8E8E8;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08) !important;
+  border: 1px solid #DFE1E6;
 }
 .ant-card-small > .ant-card-head {
   min-height: 36px;
   padding: 0 12px;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 /* ── 表格 ── */
 .ant-table-thead > tr > th {
-  font-weight: 500 !important;
-  font-size: 13px;
+  font-weight: 600 !important;
+  font-size: 12px;
 }
 
 /* ── 分页 ── */
@@ -81,7 +94,7 @@ body {
   height: 6px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #C0C4CC;
+  background: #ADB0B8;
   border-radius: 3px;
 }
 ::-webkit-scrollbar-track {
@@ -96,8 +109,8 @@ body {
   padding: 16px 20px;
   margin-bottom: 16px;
   border-radius: 2px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-  border: 1px solid #E8E8E8;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+  border: 1px solid #DFE1E6;
 }
 .huawei-page-header .title-row {
   display: flex;
@@ -107,12 +120,12 @@ body {
 .huawei-page-header .title-text {
   font-size: 18px;
   font-weight: 600;
-  color: #303133;
+  color: #252B3A;
   line-height: 1.4;
 }
 .huawei-page-header .description-text {
-  font-size: 13px;
-  color: #8C8C8C;
+  font-size: 12px;
+  color: #575D6C;
   margin-top: 4px;
 }
 .huawei-page-header .actions {
@@ -123,7 +136,7 @@ body {
 }
 .huawei-page-header .tabs-row {
   margin-top: 12px;
-  border-top: 1px solid #E8E8E8;
+  border-top: 1px solid #DFE1E6;
   padding-top: 4px;
 }
 
@@ -133,10 +146,10 @@ body {
 .huawei-section-title {
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: #252B3A;
   padding-left: 10px;
   margin-bottom: 12px;
-  border-left: 3px solid #1476FF;
+  border-left: 3px solid #5E7CE0;
   line-height: 1.4;
 }
 
@@ -152,7 +165,7 @@ body {
 .huawei-chart-card-header .title {
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: #252B3A;
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -163,18 +176,18 @@ body {
   padding: 12px 16px;
   margin-bottom: 16px;
   border-radius: 2px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-  border: 1px solid #E8E8E8;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+  border: 1px solid #DFE1E6;
 }
 
 /* ════════════════════════════════════════════════════════════
    Control Backgrounds
    ════════════════════════════════════════════════════════════ */
 .huawei-control-bg {
-  background: #F5F5F5;
+  background: #F2F5FC;
 }
 .huawei-control-bg:hover {
-  background: #F0F0F0;
+  background: #E9EDFA;
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -186,12 +199,12 @@ body {
   align-items: center;
   justify-content: center;
   padding: 60px 20px;
-  color: #8C8C8C;
-  font-size: 13px;
+  color: #8A8E99;
+  font-size: 12px;
 }
 .huawei-empty-placeholder .icon {
   font-size: 48px;
-  color: #D9D9D9;
+  color: #DFE1E6;
   margin-bottom: 12px;
 }
 
@@ -199,8 +212,8 @@ body {
    Stat Cards (Dashboard)
    ════════════════════════════════════════════════════════════ */
 .huawei-stat-card .ant-statistic-title {
-  font-size: 13px;
-  color: #8C8C8C;
+  font-size: 12px;
+  color: #575D6C;
 }
 .huawei-stat-card .ant-statistic-content {
   font-size: 24px;
@@ -218,8 +231,8 @@ body {
   transition: box-shadow 0.2s;
 }
 .huawei-quick-card:hover {
-  box-shadow: 0 2px 8px rgba(20,118,255,0.15) !important;
-  border-color: #1476FF;
+  box-shadow: 0 2px 8px rgba(94,124,224,0.15) !important;
+  border-color: #5E7CE0;
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -231,5 +244,5 @@ body {
   color: #fff !important;
 }
 .huawei-region-select .ant-select-selection-item {
-  color: #E8E8E8 !important;
+  color: #DFE1E6 !important;
 }

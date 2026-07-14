@@ -77,11 +77,11 @@ const AuditLogList: React.FC = () => {
     { title: '操作', dataIndex: 'operation', key: 'operation', width: 110 },
     {
       title: '目标类型', dataIndex: 'target_type', key: 'target_type', width: 130,
-      render: (v: string) => <span style={{ cursor: 'pointer', color: TARGET_ROUTE_MAP[v] ? '#1476FF' : 'inherit' }} onClick={() => handleTargetClick(v, null)}>{v}</span>,
+      render: (v: string) => <span style={{ cursor: 'pointer', color: TARGET_ROUTE_MAP[v] ? '#5E7CE0' : 'inherit' }} onClick={() => handleTargetClick(v, null)}>{v}</span>,
     },
     {
       title: '目标ID', dataIndex: 'target_id', key: 'target_id', width: 80,
-      render: (v: number | null) => v != null ? <span style={{ color: '#8C8C8C' }}>{v}</span> : '-',
+      render: (v: number | null) => v != null ? <span style={{ color: '#575D6C' }}>{v}</span> : '-',
     },
     { title: '详情', dataIndex: 'detail', key: 'detail', ellipsis: true },
     { title: '时间', dataIndex: 'timestamp', key: 'timestamp', width: 180, render: (v: string) => v ? new Date(v).toLocaleString() : '-' },
@@ -102,7 +102,7 @@ const AuditLogList: React.FC = () => {
     series: [{
       name: '次数', type: 'bar',
       data: stats.map((s) => s.count),
-      itemStyle: { color: '#1476FF' },
+      itemStyle: { color: '#5E7CE0' },
       barWidth: stats.length > 10 ? 16 : 24,
     }],
   } : null;
@@ -149,7 +149,7 @@ const AuditLogList: React.FC = () => {
           <Card size="small" title="操作统计" style={{ marginBottom: 12 }}>
             {statsOption
               ? <ReactECharts option={statsOption} style={{ height: 300 }} notMerge={true} lazyUpdate={true} />
-              : <div style={{ textAlign: 'center', color: '#8C8C8C', padding: 40 }}>暂无统计数据</div>}
+              : <div style={{ textAlign: 'center', color: '#575D6C', padding: 40 }}>暂无统计数据</div>}
           </Card>
         </Col>
       </Row>

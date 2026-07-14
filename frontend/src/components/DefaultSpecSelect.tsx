@@ -71,7 +71,7 @@ const DefaultSpecSelect: React.FC<DefaultSpecSelectProps> = ({ value, onChange, 
       loading={loading}
       placeholder="自动计算"
       style={{ minWidth: 150 }}
-      suffixIcon={isInvalid ? <WarningOutlined style={{ color: '#ff4d4f' }} /> : undefined}
+      suffixIcon={isInvalid ? <WarningOutlined style={{ color: '#F66F6A' }} /> : undefined}
       filterOption={(input, option) => (option?.label as string || '').toLowerCase().includes(input.toLowerCase())}
     />
   );

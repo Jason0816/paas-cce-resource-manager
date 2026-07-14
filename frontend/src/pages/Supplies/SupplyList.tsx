@@ -161,7 +161,7 @@ const SupplyList: React.FC = () => {
     {
       title: '手动缺口', key: 'manual_gap', width: 90,
       render: (_: any, r: SupplyImpactPreviewItem) => (
-        <span style={{ color: r.manual.current_gap > 0 ? '#ff4d4f' : '#52c41a' }}>{r.manual.current_gap}</span>
+        <span style={{ color: r.manual.current_gap > 0 ? '#F66F6A' : '#50D4AB' }}>{r.manual.current_gap}</span>
       ),
     },
     {
@@ -173,7 +173,7 @@ const SupplyList: React.FC = () => {
     {
       title: '计算缺口', key: 'calc_gap', width: 90,
       render: (_: any, r: SupplyImpactPreviewItem) => (
-        <span style={{ color: r.calculated.current_gap > 0 ? '#ff4d4f' : '#52c41a' }}>{r.calculated.current_gap}</span>
+        <span style={{ color: r.calculated.current_gap > 0 ? '#F66F6A' : '#50D4AB' }}>{r.calculated.current_gap}</span>
       ),
     },
     {

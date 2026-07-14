@@ -325,7 +325,7 @@ const ResourceTree: React.FC = () => {
                         {/* 业务级标签节点池 */}
                         {biz.node_pools && biz.node_pools.length > 0 && (
                           <div style={{ marginBottom: 8 }}>
-                            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#8C8C8C' }}>业务级标签</div>
+                            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#575D6C' }}>业务级标签</div>
                             <Table
                               rowKey="node_pool_id"
                               columns={bizViewPoolColumns}
@@ -338,7 +338,7 @@ const ResourceTree: React.FC = () => {
                         {/* 子流程级标签节点池 */}
                         {biz.sub_processes && biz.sub_processes.length > 0 && biz.sub_processes.map((sp) => (
                           <div key={sp.sub_process_id} style={{ marginBottom: 8 }}>
-                            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#1476FF' }}>
+                            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#5E7CE0' }}>
                               子流程：{sp.sub_process_name}
                             </div>
                             <Table
@@ -363,7 +363,7 @@ const ResourceTree: React.FC = () => {
                 style={{ marginTop: 12 }}
                 items={[{
                   key: 'untagged',
-                  label: <span style={{ color: '#fa8c16' }}>未打标签节点池（{untagged_node_pools.length}）</span>,
+                  label: <span style={{ color: '#E37D29' }}>未打标签节点池（{untagged_node_pools.length}）</span>,
                   children: (
                     <Table
                       rowKey="node_pool_id"

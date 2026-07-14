@@ -6,9 +6,9 @@ interface SatisfactionRateProps {
 }
 
 const getColor = (rate: number): string => {
-  if (rate < 0.6) return '#ff4d4f';
-  if (rate < 0.8) return '#fa8c16';
-  return '#52c41a';
+  if (rate < 0.6) return '#F66F6A';
+  if (rate < 0.8) return '#E37D29';
+  return '#50D4AB';
 };
 
 const SatisfactionRate: React.FC<SatisfactionRateProps> = ({ rate, showPercent = true }) => {

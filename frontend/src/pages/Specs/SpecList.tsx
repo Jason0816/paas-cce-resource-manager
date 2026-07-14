@@ -213,7 +213,7 @@ const SpecList: React.FC = () => {
   };
 
   const columns: ColumnsType<Spec> = [
-    { title: '规格名称', dataIndex: 'name', key: 'name', width: 180, render: (s: string) => <span style={{ color: '#1476FF' }}>{s}</span> },
+    { title: '规格名称', dataIndex: 'name', key: 'name', width: 180, render: (s: string) => <span style={{ color: '#5E7CE0' }}>{s}</span> },
     { title: 'CPU核数', dataIndex: 'cpu_cores', key: 'cpu_cores', width: 100 },
     { title: '内存(GB)', dataIndex: 'memory_gb', key: 'memory_gb', width: 100 },
     {
@@ -354,7 +354,7 @@ const SpecList: React.FC = () => {
         force: { repulsion: 200, gravity: 0.1, edgeLength: [120, 200] },
         data: nodes,
         links: links.map((l) => ({ ...l, label: { show: true, fontSize: 10 } })),
-        lineStyle: { color: '#1476FF', curveness: 0.2, width: 2 },
+        lineStyle: { color: '#5E7CE0', curveness: 0.2, width: 2 },
         label: { show: true, fontSize: 10 },
         edgeSymbol: ['none', 'arrow'],
         edgeSymbolSize: 8,
@@ -459,7 +459,7 @@ const SpecList: React.FC = () => {
                                       <Space size={[2, 2]}>
                                         {r.path.map((spec, i) => (
                                           <span key={i}>
-                                            {i > 0 && <span style={{ color: '#8C8C8C', margin: '0 2px' }}>→</span>}
+                                            {i > 0 && <span style={{ color: '#575D6C', margin: '0 2px' }}>→</span>}
                                             <Tag color={i === 0 ? 'blue' : i === r.path.length - 1 ? 'green' : 'default'}>{spec}</Tag>
                                           </span>
                                         ))}
