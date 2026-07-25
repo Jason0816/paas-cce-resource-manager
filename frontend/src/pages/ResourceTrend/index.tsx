@@ -41,7 +41,7 @@ const LINE_COLORS = [
 ];
 
 // ════════════════════════════════════════════════════════════
-// TrendTable — 动态时间列表格（支持单元格合并 + 列宽调整）
+// TrendTable — 动态时间列表格
 // ════════════════════════════════════════════════════════════
 
 interface TrendTableProps {
@@ -53,6 +53,17 @@ interface TrendTableProps {
 const formatTableTime = (t: string) => dayjs(t).format('MM-DD HH:mm');
 
 const TrendTable: React.FC<TrendTableProps> = ({ timePoints, dimension, data }) => {
+  // ── 分页状态（需要跟踪当前页以正确计算跨页 rowSpan）──
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(30);
+
+  // 数据源变更时重置到第一页
+  useEffect(() => { setPage(1); }, [data]);
+
+  // ── 跟踪过滤后的数据（Table 内部列过滤不改变 data prop，需要单独维护）──
+  const [filteredData, setFilteredData] = useState(data);
+  useEffect(() => { setFilteredData(data); }, [data]);
+
   // ── CSV 导出 ──
   const handleExportCSV = () => {
     if (!timePoints.length || !data.length) return;
@@ -73,38 +84,65 @@ const TrendTable: React.FC<TrendTableProps> = ({ timePoints, dimension, data }) 
     URL.revokeObjectURL(url);
   };
 
-  // ── 排序 + 计算集群名称合并 ──
-  const sortedData = useMemo(() => {
-    if (dimension !== 'node_pools') return data;
-    // 按集群名排序，保持同一集群的节点池聚集
-    return [...data].sort((a, b) => {
-      const ca = (a.__cluster || '');
-      const cb = (b.__cluster || '');
-      if (ca !== cb) return ca.localeCompare(cb);
-      return (a.__name || '').localeCompare(b.__name || '');
-    });
-  }, [data, dimension]);
+  // ── 生成列过滤器选项 ──
+  const clusterFilters = useMemo(() => {
+    if (dimension !== 'node_pools') return undefined;
+    const unique = [...new Set(data.map((r: any) => r.__cluster).filter(Boolean))].sort();
+    return unique.map((v) => ({ text: v, value: v }));
+  }, [dimension, data]);
 
-  // 计算每行在 "集群" 列上的 rowSpan
+  const nodePoolFilters = useMemo(() => {
+    if (dimension !== 'node_pools') return undefined;
+    const unique = [...new Set(data.map((r: any) => r.__name).filter(Boolean))].sort();
+    return unique.map((v) => ({ text: v, value: v }));
+  }, [dimension, data]);
+
+  const specFilters = useMemo(() => {
+    if (dimension === 'node_pools') {
+      const unique = [...new Set(data.map((r: any) => r.__spec).filter(Boolean))].sort();
+      return unique.map((v) => ({ text: v, value: v }));
+    }
+    if (dimension === 'specs') {
+      const unique = [...new Set(data.map((r: any) => r.__name).filter(Boolean))].sort();
+      return unique.map((v) => ({ text: v, value: v }));
+    }
+    return undefined;
+  }, [dimension, data]);
+
+  const typeFilters = useMemo(() => {
+    if (dimension !== 'specs') return undefined;
+    const TYPE_ORDER = ['NPU', 'GPU', 'CPU'];
+    return TYPE_ORDER.map((v) => ({ text: v, value: v }));
+  }, [dimension]);
+
+  const businessFilters = useMemo(() => {
+    if (dimension !== 'businesses') return undefined;
+    const unique = [...new Set(data.map((r: any) => r.__name).filter(Boolean))].sort();
+    return unique.map((v) => ({ text: v, value: v }));
+  }, [dimension, data]);
+
+  // ── 集群列合并单元格（同一集群名下合并行，基于过滤后数据按当前页计算）──
   const clusterRowSpans = useMemo(() => {
-    if (dimension !== 'node_pools') return [];
-    const spans: number[] = new Array(sortedData.length).fill(1);
+    if (dimension !== 'node_pools') return {};
+    // 基于过滤后的数据，只对当前页切片计算 rowSpan
+    const startIdx = (page - 1) * pageSize;
+    const pageData = filteredData.slice(startIdx, startIdx + pageSize);
+    const spans: Record<string, number> = {};
     let i = 0;
-    while (i < sortedData.length) {
-      const current = sortedData[i].__cluster || '';
+    while (i < pageData.length) {
+      const cluster = pageData[i].__cluster;
       let j = i + 1;
-      while (j < sortedData.length && (sortedData[j].__cluster || '') === current) {
+      while (j < pageData.length && pageData[j].__cluster === cluster) {
         j++;
       }
-      const count = j - i;
-      spans[i] = count;
+      spans[pageData[i].__key] = j - i; // 每组第一行设置 rowSpan
       for (let k = i + 1; k < j; k++) {
-        spans[k] = 0;
+        spans[pageData[k].__key] = 0;   // 同一组后续行隐藏
       }
       i = j;
     }
     return spans;
-  }, [sortedData, dimension]);
+  }, [dimension, filteredData, page, pageSize]);
 
   // ── 固定名称列 ──
   const nameCols: ColumnsType<any> = (() => {
@@ -115,20 +153,40 @@ const TrendTable: React.FC<TrendTableProps> = ({ timePoints, dimension, data }) 
       return [
         {
           title: '集群', dataIndex: '__cluster', key: '__cluster', width: 140,
-          onCell: (_: any, index?: number) => {
-            if (index === undefined) return {};
-            return { rowSpan: clusterRowSpans[index] || 0 };
-          },
+          filters: clusterFilters,
+          onFilter: (value: any, record: any) => record.__cluster === value,
+          filterSearch: true,
+          onCell: (record: any) => ({ rowSpan: clusterRowSpans[record.__key] ?? 1 }),
         },
         {
           title: '节点池', dataIndex: '__name', key: '__name', width: 160,
+          filters: nodePoolFilters,
+          onFilter: (value: any, record: any) => record.__name === value,
+          filterSearch: true,
+          render: (name: string, row: any) => {
+            // 有变化（首尾不一致）时加粗显示
+            if (timePoints.length >= 2) {
+              const first = row[timePoints[0]] ?? 0;
+              const last = row[timePoints[timePoints.length - 1]] ?? 0;
+              if (first !== last) return <span style={{ fontWeight: 700 }}>{name}</span>;
+            }
+            return name;
+          },
         },
         {
           title: '节点规格', dataIndex: '__spec', key: '__spec', width: 140,
+          filters: specFilters,
+          onFilter: (value: any, record: any) => record.__spec === value,
+          filterSearch: true,
         },
       ];
     }
-    return [{ title: '业务名称', dataIndex: '__name', key: '__name', width: 150 }];
+    return [{
+      title: '业务名称', dataIndex: '__name', key: '__name', width: 150,
+      filters: businessFilters,
+      onFilter: (value: any, record: any) => record.__name === value,
+      filterSearch: true,
+    }];
   })();
 
   // ── 动态时间列 ──
@@ -155,10 +213,26 @@ const TrendTable: React.FC<TrendTableProps> = ({ timePoints, dimension, data }) 
         rowKey="__key"
         columns={columns}
         components={components}
-        dataSource={sortedData}
+        dataSource={data}
         size="small"
         scroll={{ x: 'max-content' }}
-        pagination={{ pageSize: 30, size: 'small', showSizeChanger: true, showTotal: (t) => `共 ${t} 行` }}
+        onChange={(_p, _f, _s, extra) => {
+          // 只在列过滤/排序变化时更新 filteredData（分页变化时跳过）
+          if (extra.action === 'filter' || extra.action === 'sort') {
+            setFilteredData(extra.currentDataSource as any[]);
+            setPage(1);
+          }
+        }}
+        pagination={{
+          current: page,
+          pageSize: pageSize,
+          size: 'small',
+          showSizeChanger: true,
+          showTotal: (t) => `共 ${t} 行`,
+          onChange: (p, ps) => {
+            setPage(ps !== pageSize ? (setPageSize(ps), 1) : p);
+          },
+        }}
       />
     </>
   );
@@ -338,7 +412,7 @@ const ResourceTrend: React.FC = () => {
           region_id: selectedRegionId, ...timeParams,
         });
         if (!ctrl.signal.aborted) setBizData(data as unknown as BusinessesTrendResponse);
-      }
+
     } catch (e: any) {
       if (!ctrl.signal.aborted) setError(e?.message || '加载趋势数据失败');
     } finally {

@@ -1,8 +1,9 @@
 """同步历史 & 趋势查询 API
 
-提供区域、节点池、业务三个维度的资源变化趋势数据。
+提供区域、节点池、业务、规格四个维度的资源变化趋势数据。
 """
 
+import logging
 from datetime import datetime
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -10,8 +11,11 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models.sync_snapshot import SyncSnapshot, SyncSnapshotNodePool
 from models.region import Region
+from models.node_pool import NodePool
 from schemas.sync import SyncSnapshotResponse, SyncSnapshotNodePoolResponse
 from utils.response import success_response, error_response
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/sync-history", tags=["sync_history"])
 
@@ -205,10 +209,13 @@ def get_node_pools_trend(
     time_points = [s.sync_time.isoformat() for s in snaps]
     snap_time_map = {s.id: s.sync_time.isoformat() for s in snaps}
 
-    # 查询所有明细
+    # 查询所有明細（按快照ID降序，确保最新数据优先）
     details = db.query(SyncSnapshotNodePool).filter(
         SyncSnapshotNodePool.snapshot_id.in_(snap_ids)
-    ).all()
+    ).order_by(SyncSnapshotNodePool.snapshot_id.desc()).all()
+
+    logger.info(f"[Trend:node-pools] region_id={region_id}, snapshots={len(snaps)}, "
+                f"details={len(details)}, time_points={len(time_points)}")
 
     # 按 node_pool_id 分组，每个 node_pool 维护 {time: node_count}
     pool_data: dict[int, dict] = {}  # node_pool_id -> { node_pool_name, cluster_name, time_map }
@@ -225,9 +232,26 @@ def get_node_pools_trend(
             }
         pool_data[d.node_pool_id]["time_map"][t] = d.node_count
 
-    # 构建返回结构
+    # 从 NodePool 表获取当前集群名称，确保始终返回最新数据
+    current_cluster_map: dict[int, str] = {}
+    current_pool_name_map: dict[int, str] = {}
+    pool_ids = list(pool_data.keys())
+    if pool_ids:
+        from sqlalchemy.orm import joinedload
+        live_pools = db.query(NodePool).options(
+            joinedload(NodePool.cluster)
+        ).filter(NodePool.id.in_(pool_ids)).all()
+        for p in live_pools:
+            current_pool_name_map[p.id] = p.name
+            if p.cluster:
+                current_cluster_map[p.id] = p.cluster.name or ""
+
+    # 构建返回结构（按 cluster_name 再按 pool_id 排序，同一集群的节点池聚合显示）
     node_pools = []
-    for pool_id, info in sorted(pool_data.items(), key=lambda x: x[0]):
+    for pool_id, info in sorted(pool_data.items(), key=lambda x: (
+        current_cluster_map.get(x[0], x[1].get("cluster_name", "")),
+        x[0],
+    )):
         history = []
         for tp in time_points:
             history.append({
@@ -236,11 +260,13 @@ def get_node_pools_trend(
             })
         node_pools.append({
             "node_pool_id": pool_id,
-            "node_pool_name": info["node_pool_name"],
-            "cluster_name": info["cluster_name"],
+            "node_pool_name": current_pool_name_map.get(pool_id, info["node_pool_name"]),
+            "cluster_name": current_cluster_map.get(pool_id, info["cluster_name"]),
             "spec": info.get("spec", ""),
             "history": history,
         })
+
+    logger.info(f"[Trend:node-pools] 返回 {len(node_pools)} 个节点池的趋势数据")
 
     return success_response({
         "time_points": time_points,
