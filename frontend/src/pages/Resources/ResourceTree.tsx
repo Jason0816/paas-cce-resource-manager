@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Table, Tag, Button, Modal, Space, Checkbox, message, Empty, Spin, Segmented, Card, Collapse } from 'antd';
+import { Table, Tag, Button, Modal, Space, Checkbox, message, Empty, Spin, Segmented, Card, Collapse, Switch } from 'antd';
 import { SettingOutlined, UnorderedListOutlined, ApartmentOutlined } from '@ant-design/icons';
 import { clusterApi } from '../../api/clusters';
 import { nodePoolApi } from '../../api/nodePools';
@@ -36,6 +36,9 @@ const ResourceTree: React.FC = () => {
   const [batchPoolIds, setBatchPoolIds] = useState<number[]>([]);
   const [batchMode, setBatchMode] = useState(false);
 
+  // 显示已删除资源开关
+  const [showDeleted, setShowDeleted] = useState(false);
+
   // F: 会话保持 - 展开行状态
   const [expandedRowKeys, setExpandedRowKeys] = useState<React.Key[]>(() => {
     try {
@@ -48,7 +51,7 @@ const ResourceTree: React.FC = () => {
     if (!selectedRegionId) return;
     setLoading(true);
     try {
-      const data = await clusterApi.listResources(selectedRegionId);
+      const data = await clusterApi.listResources(selectedRegionId, showDeleted);
       const clusterList = (Array.isArray(data) ? data : []) as unknown as ClusterWithResources[];
       setClusters(clusterList);
       const poolsMap: Record<number, NodePool[]> = {};
@@ -61,7 +64,7 @@ const ResourceTree: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [selectedRegionId]);
+  }, [selectedRegionId, showDeleted]);
 
   const fetchBusinessView = useCallback(async () => {
     setBusinessViewLoading(true);
@@ -147,9 +150,22 @@ const ResourceTree: React.FC = () => {
 
   // === 物理视图列定义 ===
   const clusterColumns: ColumnsType<Cluster> = [
-    { title: '集群名称', dataIndex: 'name', key: 'name', width: 200, ellipsis: true },
+    {
+      title: '集群名称', dataIndex: 'name', key: 'name', width: 200, ellipsis: true,
+      render: (name: string, record: Cluster) => (
+        <span>
+          <span style={record.is_deleted ? { textDecoration: 'line-through', color: '#8A8E99' } : undefined}>{name}</span>
+          {record.is_deleted && <Tag color="error" style={{ marginLeft: 6, fontSize: 11 }}>已删除</Tag>}
+        </span>
+      ),
+    },
     { title: '集群ID', dataIndex: 'cluster_id', key: 'cluster_id', width: 200, ellipsis: true },
-    { title: '状态', dataIndex: 'status', key: 'status', width: 100, render: (s: string) => <Tag color={s === 'Available' ? 'green' : 'orange'}>{s}</Tag> },
+    {
+      title: '状态', dataIndex: 'status', key: 'status', width: 100,
+      render: (s: string, record: Cluster) => record.is_deleted
+        ? <Tag color="error">已删除</Tag>
+        : <Tag color={s === 'Available' ? 'green' : 'orange'}>{s}</Tag>,
+    },
     { title: '创建时间', dataIndex: 'created_at', key: 'created_at', width: 180, render: (v: string) => v ? new Date(v).toLocaleString() : '-' },
   ];
 
@@ -179,7 +195,15 @@ const ResourceTree: React.FC = () => {
         />
       ),
     },
-    { title: '节点池名称', dataIndex: 'name', key: 'name', width: 180, ellipsis: true },
+    {
+      title: '节点池名称', dataIndex: 'name', key: 'name', width: 180, ellipsis: true,
+      render: (name: string, record: NodePool) => (
+        <span>
+          <span style={record.is_deleted ? { textDecoration: 'line-through', color: '#8A8E99' } : undefined}>{name}</span>
+          {record.is_deleted && <Tag color="error" style={{ marginLeft: 4, fontSize: 11 }}>已删除</Tag>}
+        </span>
+      ),
+    },
     { title: '节点池ID', dataIndex: 'node_pool_id', key: 'node_pool_id', width: 180, ellipsis: true },
     {
       title: '规格', dataIndex: 'specs', key: 'specs', width: 200,
@@ -398,6 +422,8 @@ const ResourceTree: React.FC = () => {
           onTabChange={(val) => { setViewMode(val as ViewMode); setBatchPoolIds([]); }}
           extra={
             <Space>
+              <span style={{ fontSize: 12, color: '#575D6C' }}>显示已删除</span>
+              <Switch size="small" checked={showDeleted} onChange={(v) => { setShowDeleted(v); setBatchPoolIds([]); }} />
               {batchPoolIds.length > 0 && <span>已选 {batchPoolIds.length} 个节点池</span>}
               <Button type="primary" onClick={handleBatchTags} disabled={batchPoolIds.length === 0}>批量设置标签</Button>
             </Space>

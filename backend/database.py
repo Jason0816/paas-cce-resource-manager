@@ -125,6 +125,20 @@ def _run_migrations():
         with engine.begin() as conn:
             if "custom_default_spec" not in existing_cols:
                 conn.execute(text("ALTER TABLE node_pools ADD COLUMN custom_default_spec VARCHAR(50) DEFAULT NULL"))
+            if "is_deleted" not in existing_cols:
+                conn.execute(text("ALTER TABLE node_pools ADD COLUMN is_deleted BOOLEAN NOT NULL DEFAULT 0"))
+            if "deleted_at" not in existing_cols:
+                conn.execute(text("ALTER TABLE node_pools ADD COLUMN deleted_at DATETIME"))
+
+    if "clusters" in insp.get_table_names():
+        existing_cols = {c["name"] for c in insp.get_columns("clusters")}
+        with engine.begin() as conn:
+            if "created_at" not in existing_cols:
+                conn.execute(text("ALTER TABLE clusters ADD COLUMN created_at DATETIME"))
+            if "is_deleted" not in existing_cols:
+                conn.execute(text("ALTER TABLE clusters ADD COLUMN is_deleted BOOLEAN NOT NULL DEFAULT 0"))
+            if "deleted_at" not in existing_cols:
+                conn.execute(text("ALTER TABLE clusters ADD COLUMN deleted_at DATETIME"))
 
     if "supplies" in insp.get_table_names():
         existing_cols = {c["name"] for c in insp.get_columns("supplies")}

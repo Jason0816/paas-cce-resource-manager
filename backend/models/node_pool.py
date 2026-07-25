@@ -1,6 +1,7 @@
 """NodePool ORM模型"""
 
-from sqlalchemy import String, Integer, ForeignKey, Text
+from datetime import datetime
+from sqlalchemy import String, Integer, ForeignKey, Text, Boolean, DateTime
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database import Base
 import json
@@ -35,6 +36,8 @@ class NodePool(Base):
     current_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     desired_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     cluster_id: Mapped[int] = mapped_column(Integer, ForeignKey("clusters.id"), nullable=False)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     cluster: Mapped["Cluster"] = relationship(back_populates="node_pools")
     nodes: Mapped[list["Node"]] = relationship(back_populates="node_pool", cascade="all, delete-orphan")

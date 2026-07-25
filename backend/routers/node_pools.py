@@ -1,6 +1,6 @@
 """节点池管理API"""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from database import get_db
 from models.node_pool import NodePool, NodePoolTag
@@ -56,8 +56,11 @@ def _node_pool_to_response(pool: NodePool, db: Session) -> dict:
 
 
 @router.get("/clusters/{cluster_id}/node-pools")
-def list_node_pools(cluster_id: int, db: Session = Depends(get_db)):
-    pools = db.query(NodePool).filter(NodePool.cluster_id == cluster_id).all()
+def list_node_pools(cluster_id: int, include_deleted: bool = Query(False), db: Session = Depends(get_db)):
+    q = db.query(NodePool).filter(NodePool.cluster_id == cluster_id)
+    if not include_deleted:
+        q = q.filter(NodePool.is_deleted == False)
+    pools = q.all()
     return success_response([_node_pool_to_response(p, db) for p in pools])
 
 
@@ -66,6 +69,8 @@ def update_default_spec(pool_id: int, data: NodePoolDefaultSpecUpdate, db: Sessi
     pool = db.query(NodePool).filter(NodePool.id == pool_id).first()
     if not pool:
         return error_response(3001, "节点池不存在")
+    if pool.is_deleted:
+        return error_response(3002, "节点池已被删除，无法修改")
     if data.default_spec == "":
         pool.custom_default_spec = None
         db.commit()
@@ -85,6 +90,8 @@ def update_node_pool_tags(pool_id: int, data: NodePoolTagUpdate, db: Session = D
     pool = db.query(NodePool).filter(NodePool.id == pool_id).first()
     if not pool:
         return error_response(3001, "节点池不存在")
+    if pool.is_deleted:
+        return error_response(3002, "节点池已被删除，无法修改")
     for tag in data.tags:
         err = check_tag_ambiguity(db, pool_id, tag.business_id, tag.sub_process_id)
         if err:
@@ -106,7 +113,7 @@ def update_node_pool_tags(pool_id: int, data: NodePoolTagUpdate, db: Session = D
 def batch_update_tags(data: BatchTagUpdate, db: Session = Depends(get_db)):
     for pool_id in data.node_pool_ids:
         pool = db.query(NodePool).filter(NodePool.id == pool_id).first()
-        if not pool:
+        if not pool or pool.is_deleted:
             continue
         for tag in data.tags:
             err = check_tag_ambiguity(db, pool_id, tag.business_id, tag.sub_process_id)

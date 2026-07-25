@@ -111,7 +111,7 @@ def _get_business_region_ids(db: Session, business_id: int) -> set[int]:
     pool_id_list = [p[0] for p in pool_ids]
     if not pool_id_list:
         return set()
-    clusters = db.query(Cluster).join(NodePool, NodePool.cluster_id == Cluster.id).filter(NodePool.id.in_(pool_id_list)).all()
+    clusters = db.query(Cluster).join(NodePool, NodePool.cluster_id == Cluster.id).filter(NodePool.id.in_(pool_id_list), NodePool.is_deleted == False).all()
     return {c.region_id for c in clusters}
 
 

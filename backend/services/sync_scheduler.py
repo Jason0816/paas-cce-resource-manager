@@ -6,6 +6,7 @@
 
 import logging
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.jobstores.base import JobLookupError
@@ -21,20 +22,26 @@ from services.audit_service import log_operation
 
 logger = logging.getLogger(__name__)
 
+CST = ZoneInfo("Asia/Shanghai")
 scheduler = BackgroundScheduler(timezone="Asia/Shanghai")
 _scheduler_initialized = False
 
 
-def _generate_node_pool_snapshots(db, snapshot: SyncSnapshot, region_db_id: int):
-    """为指定 Region 下所有 NodePool 生成 SyncSnapshotNodePool 明细记录"""
-    cluster_ids = [
-        c.id for c in db.query(Cluster).filter(Cluster.region_id == region_db_id).all()
-    ]
-    if not cluster_ids:
-        return
+def _generate_node_pool_snapshots(db, snapshot: SyncSnapshot, region_db_id: int, node_pools: list | None = None):
+    """为指定 Region 下所有 NodePool 生成 SyncSnapshotNodePool 明细记录。
 
-    node_pools = db.query(NodePool).filter(NodePool.cluster_id.in_(cluster_ids)).all()
+    若调用方已查询过 node_pools，可通过参数传入以避免重复查询并确保数据一致性。
+    """
+    if node_pools is None:
+        cluster_ids = [
+            c.id for c in db.query(Cluster).filter(Cluster.region_id == region_db_id, Cluster.is_deleted == False).all()
+        ]
+        if not cluster_ids:
+            logger.warning(f"[Snapshot] Region {region_db_id}: 无活跃集群，跳过节点池快照明细")
+            return
+        node_pools = db.query(NodePool).filter(NodePool.cluster_id.in_(cluster_ids), NodePool.is_deleted == False).all()
 
+    count = 0
     for pool in node_pools:
         # 获取该节点池关联的 business_ids
         tags = db.query(NodePoolTag).filter(NodePoolTag.node_pool_id == pool.id).all()
@@ -65,6 +72,9 @@ def _generate_node_pool_snapshots(db, snapshot: SyncSnapshot, region_db_id: int)
         )
         detail.set_business_ids(biz_ids)
         db.add(detail)
+        count += 1
+
+    logger.info(f"[Snapshot] Region {region_db_id}: 已生成 {count} 个节点池快照明细 (snapshot_id={snapshot.id})")
 
 
 def _generate_snapshot(db, region_db_id: int, raw_stats: dict | None = None) -> SyncSnapshot:
@@ -77,13 +87,13 @@ def _generate_snapshot(db, region_db_id: int, raw_stats: dict | None = None) -> 
     if not region:
         return None
 
-    cluster_count = db.query(Cluster).filter(Cluster.region_id == region_db_id).count()
+    cluster_count = db.query(Cluster).filter(Cluster.region_id == region_db_id, Cluster.is_deleted == False).count()
 
     cluster_ids = [
-        c.id for c in db.query(Cluster).filter(Cluster.region_id == region_db_id).all()
+        c.id for c in db.query(Cluster).filter(Cluster.region_id == region_db_id, Cluster.is_deleted == False).all()
     ]
     node_pools = (
-        db.query(NodePool).filter(NodePool.cluster_id.in_(cluster_ids)).all()
+        db.query(NodePool).filter(NodePool.cluster_id.in_(cluster_ids), NodePool.is_deleted == False).all()
         if cluster_ids
         else []
     )
@@ -102,7 +112,7 @@ def _generate_snapshot(db, region_db_id: int, raw_stats: dict | None = None) -> 
 
     snapshot = SyncSnapshot(
         region_id=region_db_id,
-        sync_time=datetime.now(),
+        sync_time=datetime.now(CST),
         cluster_count=cluster_count,
         node_pool_count=node_pool_count,
         node_count=total_nodes,
@@ -113,8 +123,12 @@ def _generate_snapshot(db, region_db_id: int, raw_stats: dict | None = None) -> 
     db.add(snapshot)
     db.flush()  # 获取 snapshot.id
 
-    # 为每个节点池生成明细快照
-    _generate_node_pool_snapshots(db, snapshot, region_db_id)
+    logger.info(f"[Snapshot] Region {region_db_id}: 快照已创建 (id={snapshot.id}), "
+                f"clusters={cluster_count}, node_pools={node_pool_count}, nodes={total_nodes}, "
+                f"spec_types={len(spec_dist)}")
+
+    # 为每个节点池生成明细快照（传入已查询的 node_pools 确保数据一致）
+    _generate_node_pool_snapshots(db, snapshot, region_db_id, node_pools=node_pools)
     db.flush()
 
     return snapshot
@@ -197,7 +211,7 @@ def _add_job_internal(region_db_id: int, region_id_str: str, cron_expression: st
     """内部：向 APScheduler 添加一个 cron 任务"""
     job_id = _job_id(region_db_id)
     trigger = CronTrigger.from_crontab(cron_expression, timezone="Asia/Shanghai")
-    scheduler.add_job(
+    job = scheduler.add_job(
         _sync_job,
         trigger=trigger,
         args=[region_db_id, region_id_str],
@@ -206,6 +220,18 @@ def _add_job_internal(region_db_id: int, region_id_str: str, cron_expression: st
         max_instances=1,
     )
     logger.info(f"[SyncScheduler] 已添加任务 {job_id}, cron={cron_expression}")
+
+    # 将 APScheduler 计算的 next_run_time 回写到 DB
+    if job.next_run_time:
+        db = SessionLocal()
+        try:
+            sched = db.query(SyncSchedule).filter(SyncSchedule.region_id == region_db_id).first()
+            if sched:
+                sched.next_run_time = job.next_run_time
+                sched.updated_at = datetime.now(CST)
+                db.commit()
+        finally:
+            db.close()
 
 
 def add_job(region_db_id: int, region_id_str: str, cron_expression: str):

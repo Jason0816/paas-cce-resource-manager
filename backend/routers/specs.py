@@ -94,7 +94,7 @@ def get_spec_usage(spec_id: int, db: Session = Depends(get_db)):
     refs["replace_rules_as_original"] = db.query(SpecReplaceRule).filter(SpecReplaceRule.original_spec == name).count()
     refs["replace_rules_as_replacement"] = db.query(SpecReplaceRule).filter(SpecReplaceRule.replacement_spec == name).count()
     refs["supplies"] = db.query(Supply).filter(Supply.spec == name).count()
-    node_pool_default_specs = db.query(NodePool).filter(NodePool.custom_default_spec == name).count()
+    node_pool_default_specs = db.query(NodePool).filter(NodePool.custom_default_spec == name, NodePool.is_deleted == False).count()
     total = sum(refs.values()) + node_pool_default_specs
     return success_response({
         "references": refs,
@@ -191,7 +191,7 @@ def delete_spec(spec_id: int, db: Session = Depends(get_db)):
         (SpecReplaceRule.original_spec == name) | (SpecReplaceRule.replacement_spec == name)
     ).count()
     supply_count = db.query(Supply).filter(Supply.spec == name).count()
-    np_default_count = db.query(NodePool).filter(NodePool.custom_default_spec == name).count()
+    np_default_count = db.query(NodePool).filter(NodePool.custom_default_spec == name, NodePool.is_deleted == False).count()
     if req_count + rule_count + supply_count + np_default_count > 0:
         parts = []
         if req_count > 0:

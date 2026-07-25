@@ -49,7 +49,7 @@ def _build_allocated_map(db: Session, business_id: int, region_id: int | None = 
     pool_query = (
         db.query(NodePool)
         .join(NodePoolTag, NodePool.id == NodePoolTag.node_pool_id)
-        .filter(NodePoolTag.business_id == business_id)
+        .filter(NodePoolTag.business_id == business_id, NodePool.is_deleted == False)
     )
     if sub_process_id is not None:
         pool_query = pool_query.filter(NodePoolTag.sub_process_id == sub_process_id)
@@ -96,7 +96,7 @@ def _build_allocated_map_business_level(db: Session, business_id: int, region_id
     pool_query = (
         db.query(NodePool)
         .join(NodePoolTag, NodePool.id == NodePoolTag.node_pool_id)
-        .filter(NodePoolTag.business_id == business_id)
+        .filter(NodePoolTag.business_id == business_id, NodePool.is_deleted == False)
     )
     if region_id is not None:
         pool_query = pool_query.join(Cluster, NodePool.cluster_id == Cluster.id).filter(Cluster.region_id == region_id)
@@ -151,7 +151,7 @@ def _build_allocated_map_business_level(db: Session, business_id: int, region_id
 
 def _get_global_spec_counts(db: Session) -> dict[str, int]:
     global_spec_counts: dict[str, int] = {}
-    all_pools = db.query(NodePool).all()
+    all_pools = db.query(NodePool).filter(NodePool.is_deleted == False).all()
     for p in all_pools:
         pool_spec = _get_pool_default_spec(p)
         count = _get_pool_effective_count(p)

@@ -1,6 +1,7 @@
 """NodePool Pydantic Schema"""
 
 import json
+from datetime import datetime
 from pydantic import BaseModel, field_validator
 
 
@@ -57,6 +58,8 @@ class NodePoolResponse(BaseModel):
     cluster_id: int
     tags: list[int] = []
     tag_details: list[NodePoolTagResponse] = []
+    is_deleted: bool = False
+    deleted_at: datetime | None = None
 
     @field_validator("specs", mode="before")
     @classmethod

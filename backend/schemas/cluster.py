@@ -17,5 +17,7 @@ class ClusterResponse(BaseModel):
     status: str
     created_at: datetime | None
     region_id: int
+    is_deleted: bool = False
+    deleted_at: datetime | None = None
 
     model_config = {"from_attributes": True}

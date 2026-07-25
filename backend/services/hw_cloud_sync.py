@@ -403,6 +403,10 @@ def sync_region_resources(db: Session, region_id: str, region_db_id: int) -> dic
             existing_cluster.status = cluster_status
             if cluster_created:
                 existing_cluster.created_at = cluster_created
+            # 若之前被标记为删除，重新激活
+            if existing_cluster.is_deleted:
+                existing_cluster.is_deleted = False
+                existing_cluster.deleted_at = None
             cluster_db_id = existing_cluster.id
         else:
             new_cluster = Cluster(
@@ -454,6 +458,10 @@ def sync_region_resources(db: Session, region_id: str, region_db_id: int) -> dic
                 existing_pool.desired_count = int(desired_count) if desired_count else 0
                 existing_pool.set_specs(specs_list)
                 existing_pool.default_spec = default_spec
+                # 若之前被标记为删除，重新激活
+                if existing_pool.is_deleted:
+                    existing_pool.is_deleted = False
+                    existing_pool.deleted_at = None
                 pool_db_id = existing_pool.id
             else:
                 new_pool = NodePool(
@@ -477,17 +485,23 @@ def sync_region_resources(db: Session, region_id: str, region_db_id: int) -> dic
             pools_to_remove = db.query(NodePool).filter(
                 NodePool.cluster_id == cluster_db_id,
                 ~NodePool.node_pool_id.in_(remote_pool_ids),
+                NodePool.is_deleted == False,
             ).all()
+            now = datetime.now()
             for p in pools_to_remove:
-                db.delete(p)
+                p.is_deleted = True
+                p.deleted_at = now
 
     if remote_cluster_ids:
         clusters_to_remove = db.query(Cluster).filter(
             Cluster.region_id == region_db_id,
             ~Cluster.cluster_id.in_(remote_cluster_ids),
+            Cluster.is_deleted == False,
         ).all()
+        now = datetime.now()
         for c in clusters_to_remove:
-            db.delete(c)
+            c.is_deleted = True
+            c.deleted_at = now
 
     db.flush()
     return stats

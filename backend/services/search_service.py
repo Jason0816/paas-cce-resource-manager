@@ -35,7 +35,7 @@ def global_search(db: Session, keyword: str) -> list[SearchGroup]:
             items=[SearchItem(id=s.id, name=s.name, route=f"/specs") for s in specs],
         ))
 
-    clusters = db.query(Cluster).filter(Cluster.name.ilike(pattern)).all()
+    clusters = db.query(Cluster).filter(Cluster.name.ilike(pattern), Cluster.is_deleted == False).all()
     if clusters:
         groups.append(SearchGroup(
             type="cluster",

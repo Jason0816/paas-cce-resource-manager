@@ -22,9 +22,9 @@ def get_business_view(region_id: int | None = Query(None), db: Session = Depends
     for t in all_tags:
         tags_by_pool.setdefault(t.node_pool_id, []).append(t)
 
-    pool_query = db.query(NodePool)
+    pool_query = db.query(NodePool).filter(NodePool.is_deleted == False)
     if region_id is not None:
-        clusters_in_region = db.query(Cluster).filter(Cluster.region_id == region_id).all()
+        clusters_in_region = db.query(Cluster).filter(Cluster.region_id == region_id, Cluster.is_deleted == False).all()
         cluster_ids = [c.id for c in clusters_in_region]
         pool_query = pool_query.filter(NodePool.cluster_id.in_(cluster_ids))
     all_pools = pool_query.all()

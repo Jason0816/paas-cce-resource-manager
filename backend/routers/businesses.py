@@ -411,9 +411,9 @@ def get_linked_resources(business_id: int, db: Session = Depends(get_db)):
         return success_response([])
 
     pool_ids = list({t.node_pool_id for t in tags})
-    pools = {p.id: p for p in db.query(NodePool).filter(NodePool.id.in_(pool_ids)).all()}
+    pools = {p.id: p for p in db.query(NodePool).filter(NodePool.id.in_(pool_ids), NodePool.is_deleted == False).all()}
     cluster_ids = list({p.cluster_id for p in pools.values()})
-    clusters = {c.id: c for c in db.query(Cluster).filter(Cluster.id.in_(cluster_ids)).all()}
+    clusters = {c.id: c for c in db.query(Cluster).filter(Cluster.id.in_(cluster_ids), Cluster.is_deleted == False).all()}
     region_ids = list({c.region_id for c in clusters.values()})
     regions = {r.id: r for r in db.query(Region).filter(Region.id.in_(region_ids)).all()}
 

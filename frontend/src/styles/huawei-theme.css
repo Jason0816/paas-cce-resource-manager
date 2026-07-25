@@ -62,7 +62,8 @@ body {
 .huawei-content {
   background: #EEF0F5 !important;
   padding: 16px 20px !important;
-  min-height: calc(100vh - 48px);
+  /* 内容区独立滚动，侧边栏和顶部导航保持固定 */
+  overflow-y: auto;
 }
 
 /* ── 卡片 ── */

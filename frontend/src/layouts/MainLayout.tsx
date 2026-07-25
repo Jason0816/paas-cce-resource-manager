@@ -40,7 +40,7 @@ const MainLayout: React.FC = () => {
   const location = useLocation();
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
+    <Layout style={{ height: '100vh', overflow: 'hidden' }}>
       {/* 侧边导航栏 — 华为云控制台深色背景 #282B33，宽度 192px */}
       <Sider
         collapsible
@@ -77,7 +77,7 @@ const MainLayout: React.FC = () => {
         </Header>
 
         {/* 内容区 — 华为云浅灰背景 */}
-        <Content className="huawei-content">
+        <Content className="huawei-content" style={{ overflow: 'auto' }}>
           <Outlet />
         </Content>
       </Layout>

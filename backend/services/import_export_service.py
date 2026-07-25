@@ -146,11 +146,11 @@ def _export_allocations(db: Session) -> list[dict]:
 
 def _export_resources(db: Session) -> list[dict]:
     result = []
-    for p in db.query(NodePool).all():
+    for p in db.query(NodePool).filter(NodePool.is_deleted == False).all():
         result.append({"type": "node_pool", "id": p.id, "name": p.name, "node_pool_id": p.node_pool_id, "spec": p.spec, "custom_default_spec": p.custom_default_spec, "current_count": p.current_count, "desired_count": p.desired_count, "cluster_id": p.cluster_id})
     for n in db.query(Node).all():
         result.append({"type": "node", "id": n.id, "name": n.name, "node_id": n.node_id, "spec": n.spec, "status": n.status, "private_ip": n.private_ip, "node_pool_id": n.node_pool_id})
-    for c in db.query(Cluster).all():
+    for c in db.query(Cluster).filter(Cluster.is_deleted == False).all():
         result.append({"type": "cluster", "id": c.id, "name": c.name, "cluster_id": c.cluster_id, "status": c.status, "region_id": c.region_id})
     return result
 

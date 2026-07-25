@@ -30,21 +30,21 @@ def _calculate_cards(db, region_id, source, target_date, demand_by_spec, allocat
     region_count = db.query(Region).count()
     business_count = db.query(Business).count()
     businesses_with_sub_process = db.query(Business).filter(Business.sub_processes.any()).count()
-    cluster_query = db.query(Cluster)
+    cluster_query = db.query(Cluster).filter(Cluster.is_deleted == False)
     if region_id is not None:
         cluster_query = cluster_query.filter(Cluster.region_id == region_id)
     cluster_count = cluster_query.count()
-    pool_query = db.query(NodePool)
+    pool_query = db.query(NodePool).filter(NodePool.is_deleted == False)
     cids = cluster_ids if cluster_ids else []
     if cids:
         pool_query = pool_query.filter(NodePool.cluster_id.in_(cids))
     pool_count = pool_query.count()
     node_count = 0
     if cids:
-        pool_list = db.query(NodePool).filter(NodePool.cluster_id.in_(cids)).all()
+        pool_list = db.query(NodePool).filter(NodePool.cluster_id.in_(cids), NodePool.is_deleted == False).all()
         node_count = sum(p.current_count or p.desired_count for p in pool_list)
     else:
-        all_pools = db.query(NodePool).all()
+        all_pools = db.query(NodePool).filter(NodePool.is_deleted == False).all()
         node_count = sum(p.current_count or p.desired_count for p in all_pools)
 
     total_req_specs = len(all_reqs)
@@ -213,7 +213,7 @@ def get_summary(db: Session, region_id: int | None = None, include_supply: bool 
     """获取仪表盘汇总数据"""
     logger.info("get_summary: region_id=%s, include_supply=%s, source=%s, target_date=%s", region_id, include_supply, source, target_date)
     # === 基础统计 ===
-    cluster_query = db.query(Cluster)
+    cluster_query = db.query(Cluster).filter(Cluster.is_deleted == False)
     if region_id is not None:
         cluster_query = cluster_query.filter(Cluster.region_id == region_id)
     cluster_ids = [c.id for c in cluster_query.all()]
@@ -235,7 +235,7 @@ def get_summary(db: Session, region_id: int | None = None, include_supply: bool 
 
     # === 已分配 ===
     allocation_by_spec: dict[str, int] = {}
-    pools_for_alloc = db.query(NodePool).filter(NodePool.cluster_id.in_(cluster_ids)).all() if cluster_ids else db.query(NodePool).all()
+    pools_for_alloc = db.query(NodePool).filter(NodePool.cluster_id.in_(cluster_ids), NodePool.is_deleted == False).all() if cluster_ids else db.query(NodePool).filter(NodePool.is_deleted == False).all()
     for p in pools_for_alloc:
         pool_spec = _get_pool_default_spec(p)
         count = _get_pool_effective_count(p)
@@ -320,9 +320,9 @@ def get_summary(db: Session, region_id: int | None = None, include_supply: bool 
     all_regions = db.query(Region).all()
     region_node_dist = []
     for r in all_regions:
-        r_cluster_ids = [c.id for c in db.query(Cluster).filter(Cluster.region_id == r.id).all()]
+        r_cluster_ids = [c.id for c in db.query(Cluster).filter(Cluster.region_id == r.id, Cluster.is_deleted == False).all()]
         if r_cluster_ids:
-            r_pools = db.query(NodePool).filter(NodePool.cluster_id.in_(r_cluster_ids)).all()
+            r_pools = db.query(NodePool).filter(NodePool.cluster_id.in_(r_cluster_ids), NodePool.is_deleted == False).all()
             r_node_count = sum(p.current_count or p.desired_count for p in r_pools)
         else:
             r_node_count = 0

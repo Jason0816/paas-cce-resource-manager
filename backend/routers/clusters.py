@@ -1,6 +1,6 @@
 """集群管理API"""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from database import get_db
 from models.cluster import Cluster
@@ -37,16 +37,25 @@ def _build_tag_details_batch(tag_records: list, db: Session) -> list[dict]:
 
 
 @router.get("/{region_id}/clusters")
-def list_clusters(region_id: int, db: Session = Depends(get_db)):
-    clusters = db.query(Cluster).filter(Cluster.region_id == region_id).all()
+def list_clusters(region_id: int, include_deleted: bool = Query(False), db: Session = Depends(get_db)):
+    q = db.query(Cluster).filter(Cluster.region_id == region_id)
+    if not include_deleted:
+        q = q.filter(Cluster.is_deleted == False)
+    clusters = q.all()
     return success_response([ClusterResponse.model_validate(c).model_dump() for c in clusters])
 
 
 @router.get("/{region_id}/resources")
-def list_region_resources(region_id: int, db: Session = Depends(get_db)):
-    clusters = db.query(Cluster).filter(Cluster.region_id == region_id).all()
+def list_region_resources(region_id: int, include_deleted: bool = Query(False), db: Session = Depends(get_db)):
+    q = db.query(Cluster).filter(Cluster.region_id == region_id)
+    if not include_deleted:
+        q = q.filter(Cluster.is_deleted == False)
+    clusters = q.all()
     cluster_ids = [c.id for c in clusters]
-    all_pools = db.query(NodePool).filter(NodePool.cluster_id.in_(cluster_ids)).all() if cluster_ids else []
+    qp = db.query(NodePool).filter(NodePool.cluster_id.in_(cluster_ids)) if cluster_ids else db.query(NodePool).filter(False)
+    if not include_deleted:
+        qp = qp.filter(NodePool.is_deleted == False)
+    all_pools = qp.all() if cluster_ids else []
     pool_ids = [p.id for p in all_pools]
     all_nodes = db.query(Node).filter(Node.node_pool_id.in_(pool_ids)).all() if pool_ids else []
     nodes_by_pool: dict[int, list[dict]] = {}

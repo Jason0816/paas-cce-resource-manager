@@ -10,11 +10,11 @@ logger = logging.getLogger(__name__)
 
 
 def log_operation(db: Session, operation: str, target_type: str, target_id: int | None = None, detail: str | None = None):
-    """记录审计日志"""
+    """记录审计日志（仅 flush，由调用方负责 commit）"""
     logger.info("log_operation: operation=%s, target_type=%s, target_id=%s", operation, target_type, target_id)
     log = AuditLog(operation=operation, target_type=target_type, target_id=target_id, detail=detail)
     db.add(log)
-    db.commit()
+    db.flush()
 
 
 def get_logs(

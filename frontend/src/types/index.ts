@@ -30,6 +30,8 @@ export interface Cluster {
   status: string;
   created_at: string | null;
   region_id: number;
+  is_deleted: boolean;
+  deleted_at: string | null;
 }
 
 export interface ClusterWithResources extends Cluster {
@@ -84,6 +86,8 @@ export interface NodePool {
   cluster_id: number;
   tags: number[];
   tag_details?: NodePoolTagResponse[];
+  is_deleted: boolean;
+  deleted_at: string | null;
 }
 
 export interface NodePoolTagUpdate {
