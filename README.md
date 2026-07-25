@@ -38,10 +38,10 @@ CCE Resource Manager（数据生产资源管理）是一个面向**华为云 CCE
 | **规格管理** | 全局规格基础库（CPU/GPU/NPU）、规格替换规则（支持双向匹配）、引用校验 |
 | **供应管理** | 按 Region + 规格 + 时间的可供应资源录入与管理、供应影响预览 |
 | **Gap 分析** | 双视角（已开通资源 / 引入供应后）、需求来源隔离、自动分配 + 人工调整 |
-| **资源趋势** | 区域/节点池/业务三维度资源变化折线图与表格、历史快照回溯、规格分布堆叠图 |
+| **资源趋势** | 区域/节点池/业务/规格四维度资源变化趋势；图表导出 PNG，表格导出 CSV；集群单元格合并、相邻变化量（↑+N / ↓-N）与趋势汇总列 |
 | **导入导出** | 多模块 JSON/CSV 导入导出、预览、覆盖/追加模式、事务保护 |
 | **操作审计** | 关键操作自动记录、日志查看与过滤 |
-| **回收站** | 软删除的业务和需求支持恢复 |
+| **回收站** | 软删除的集群、节点池、业务和需求支持恢复 |
 
 ---
 ## 页面展示
@@ -122,7 +122,7 @@ src/
 │   ├── Dashboard/      #   总览仪表盘
 │   ├── Regions/        #   区域管理（含定时同步设置）
 │   ├── Resources/      #   资源列表
-│   ├── ResourceTrend/  #   资源趋势（区域/节点池/业务三维度）
+│   ├── ResourceTrend/  #   资源趋势（区域/节点池/业务/规格四维度，集群合并单元格）
 │   ├── Businesses/     #   业务管理
 │   ├── Specs/          #   规格管理
 │   ├── Supplies/       #   供应管理
@@ -518,8 +518,11 @@ Region (1) ──── (N) Cluster (1) ──── (N) NodePool (1) ───�
 | DELETE | `/api/sync-schedules/{region_id}` | 删除配置并停止定时任务 |
 | POST | `/api/sync-schedules/{region_id}/trigger` | 手动触发定时同步（立即执行） |
 | GET | `/api/sync-history/region` | 区域维度趋势数据 |
-| GET | `/api/sync-history/node-pools` | 节点池汇总趋势（全量 `{time_points, node_pools}`） |
+| GET | `/api/sync-history/node-pool` | 节点池维度趋势（单节点池或 Region 全部节点池） |
+| GET | `/api/sync-history/node-pools` | 节点池汇总趋势（按集群排序 `{time_points, node_pools}`） |
+| GET | `/api/sync-history/business` | 业务维度趋势（单业务聚合节点数） |
 | GET | `/api/sync-history/businesses` | 业务汇总趋势（全量 `{time_points, businesses}`） |
+| GET | `/api/sync-history/specs` | 规格汇总趋势（按 NPU→GPU→CPU 排序 `{time_points, specs}`） |
 | GET | `/api/sync-history/spec-distribution` | 规格分布明细（堆叠图数据） |
 
 ### 导入导出、审计与回收站
@@ -598,6 +601,27 @@ APScheduler (后台线程)
 ### 自动分配（贪心算法）
 
 优先级：同 Region 同规格 → 同 Region 替换折算 → 跨 Region 同规格 → 跨 Region 替换折算
+
+---
+
+## Changelog
+
+### 2026-07 — 资源趋势增强
+
+- 新增**规格维度**资源趋势：后端 `/api/sync-history/specs` 接口 + 前端图表/表格，按 NPU→GPU→CPU 排序
+- 节点池趋势表格按**集群名称排序**并**合并单元格**显示，同一集群节点池聚合展示
+- 合并单元格支持**分页**（按当前页独立计算 rowSpan）和**列过滤**（过滤后数据重新计算）
+- 趋势表格新增**相邻变化量**显示（↑+N 绿色 / ↓-N 红色）与**趋势汇总列**（首尾时间点总变化量）
+- 有变化的节点池行**加粗高亮**
+
+### 2026-07 — P0/P1 全面优化
+
+- **软删除支持**：Cluster / NodePool 增加 `is_deleted` / `deleted_at` 字段，查询过滤已删除记录，支持回收站恢复
+- **前端色值**统一为华为云 Tiny3 控制台设计规范
+- 统一**页面头部组件**（PageHeader）与全局样式，重构所有页面布局
+- 事务安全加固、FK 索引优化、全局异常处理、全服务日志
+- 同步快照 TTL 清理、图表导出 PNG、空状态统一、Docker 持久化修复
+- 资源趋势功能**首次引入**（区域/节点池/业务三维度）
 
 ---
 
