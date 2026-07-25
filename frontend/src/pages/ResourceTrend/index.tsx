@@ -208,17 +208,59 @@ const TrendTable: React.FC<TrendTableProps> = ({ timePoints, dimension, data }) 
     }];
   })();
 
-  // ── 动态时间列 ──
-  const timeCols: ColumnsType<any> = timePoints.map((tp) => ({
+  // ── 动态时间列（含变化量标识）──
+  const timeCols: ColumnsType<any> = timePoints.map((tp, tpIndex) => ({
     title: formatTableTime(tp),
     dataIndex: tp,
     key: tp,
-    width: 90,
+    width: 100,
     align: 'center' as const,
-    render: (v: number | undefined) => (v !== undefined && v !== null ? v : '-'),
+    render: (v: number | undefined, record: any) => {
+      if (v === undefined || v === null) return '-';
+      // 首列无比较基准，仅显示数值
+      if (tpIndex === 0) return <span>{v}</span>;
+
+      const prevTp = timePoints[tpIndex - 1];
+      const prevVal = record[prevTp] ?? 0;
+      const delta = v - prevVal;
+
+      if (delta > 0) {
+        return (
+          <span style={{ background: '#EDF7ED', padding: '2px 6px', borderRadius: 2, display: 'inline-block', whiteSpace: 'nowrap' }}>
+            {v} <span style={{ color: '#3AC295', fontSize: 11, fontWeight: 600 }}>↑+{delta}</span>
+          </span>
+        );
+      }
+      if (delta < 0) {
+        return (
+          <span style={{ background: '#FFF0F0', padding: '2px 6px', borderRadius: 2, display: 'inline-block', whiteSpace: 'nowrap' }}>
+            {v} <span style={{ color: '#DE504E', fontSize: 11, fontWeight: 600 }}>↓{delta}</span>
+          </span>
+        );
+      }
+      return <span>{v}</span>;
+    },
   }));
 
-  const defaultColumns: ColumnsType<any> = [...nameCols, ...timeCols];
+  // ── "变化趋势"汇总列（仅当有 2+ 个时间点时显示）──
+  const trendSummaryCol: ColumnsType<any> = timePoints.length >= 2
+    ? [{
+        title: '变化趋势',
+        key: '__trend',
+        width: 110,
+        align: 'center' as const,
+        render: (_: any, row: any) => {
+          const first = row[timePoints[0]] ?? 0;
+          const last = row[timePoints[timePoints.length - 1]] ?? 0;
+          const totalDelta = last - first;
+          if (totalDelta > 0) return <Tag color="success">↑ +{totalDelta}</Tag>;
+          if (totalDelta < 0) return <Tag color="error">↓ {totalDelta}</Tag>;
+          return <Tag>— 0</Tag>;
+        },
+      }]
+    : [];
+
+  const defaultColumns: ColumnsType<any> = [...nameCols, ...timeCols, ...trendSummaryCol];
   const { columns, components } = useResizableColumns<any>(defaultColumns, 'resource-trend');
 
   return (
