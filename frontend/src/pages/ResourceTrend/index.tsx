@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Select, DatePicker, Card, Spin, Empty, Space, Alert, Button,
-  Segmented, Table,
+  Segmented, Table, Tag,
 } from 'antd';
 import { ReloadOutlined, LineChartOutlined, TableOutlined, DownloadOutlined } from '@ant-design/icons';
 import ReactECharts from 'echarts-for-react';
@@ -14,6 +14,7 @@ import { useResizableColumns, resizableComponents } from '../../hooks/useResizab
 import type {
   TrendDimension, ViewMode,
   RegionTrendItem, NodePoolsTrendResponse, BusinessesTrendResponse,
+  SpecsTrendResponse,
 } from '../../types/sync';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
@@ -25,6 +26,7 @@ const DIMENSION_OPTIONS: { label: string; value: TrendDimension }[] = [
   { label: '区域', value: 'region' },
   { label: '节点池', value: 'node_pools' },
   { label: '业务', value: 'businesses' },
+  { label: '规格', value: 'specs' },
 ];
 
 const REGION_METRICS = [
@@ -177,6 +179,23 @@ const TrendTable: React.FC<TrendTableProps> = ({ timePoints, dimension, data }) 
           title: '节点规格', dataIndex: '__spec', key: '__spec', width: 140,
           filters: specFilters,
           onFilter: (value: any, record: any) => record.__spec === value,
+          filterSearch: true,
+        },
+      ];
+    }
+    if (dimension === 'specs') {
+      const TYPE_COLORS: Record<string, string> = { NPU: 'purple', GPU: 'cyan', CPU: 'blue' };
+      return [
+        {
+          title: '类型', dataIndex: '__type', key: '__type', width: 70,
+          filters: typeFilters,
+          onFilter: (value: any, record: any) => record.__type === value,
+          render: (t: string) => <Tag color={TYPE_COLORS[t] || 'default'}>{t}</Tag>,
+        },
+        {
+          title: '规格', dataIndex: '__name', key: '__name', width: 180,
+          filters: specFilters,
+          onFilter: (value: any, record: any) => record.__name === value,
           filterSearch: true,
         },
       ];
@@ -335,6 +354,29 @@ const TrendChart: React.FC<TrendChartProps> = ({ timePoints, dimension, data, me
       };
     }
 
+    if (dimension === 'specs') {
+      const series = data.map((row, i) => ({
+        name: row.__name || '',
+        type: 'line' as const,
+        smooth: true,
+        data: timePoints.map((tp) => row[tp] ?? 0),
+        itemStyle: { color: LINE_COLORS[i % LINE_COLORS.length] },
+        symbol: 'circle',
+        symbolSize: 3,
+      }));
+      return {
+        tooltip: { trigger: 'axis' as const },
+        legend: {
+          top: 0, type: 'scroll' as const, textStyle: { fontSize: 10 },
+          data: series.map((s) => s.name),
+        },
+        grid: { top: 40, left: 50, right: 20, bottom: 40 },
+        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: 30, fontSize: 10 } },
+        yAxis: { type: 'value' as const, name: '节点数', minInterval: 1 },
+        series,
+      };
+    }
+
     return null;
   })();
 
@@ -372,6 +414,7 @@ const ResourceTrend: React.FC = () => {
   const [regionData, setRegionData] = useState<RegionTrendItem[]>([]);
   const [npData, setNpData] = useState<NodePoolsTrendResponse | null>(null);
   const [bizData, setBizData] = useState<BusinessesTrendResponse | null>(null);
+  const [specsData, setSpecsData] = useState<SpecsTrendResponse | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const lastFetchKey = useRef<string>('');
@@ -412,7 +455,12 @@ const ResourceTrend: React.FC = () => {
           region_id: selectedRegionId, ...timeParams,
         });
         if (!ctrl.signal.aborted) setBizData(data as unknown as BusinessesTrendResponse);
-
+      } else if (dimension === 'specs') {
+        const data = await syncHistoryApi.getSpecsTrend({
+          region_id: selectedRegionId, ...timeParams,
+        });
+        if (!ctrl.signal.aborted) setSpecsData(data as unknown as SpecsTrendResponse);
+      }
     } catch (e: any) {
       if (!ctrl.signal.aborted) setError(e?.message || '加载趋势数据失败');
     } finally {
@@ -424,7 +472,7 @@ const ResourceTrend: React.FC = () => {
 
   // 切换维度时重置 metric
   useEffect(() => {
-    setRegionData([]); setNpData(null); setBizData(null);
+    setRegionData([]); setNpData(null); setBizData(null); setSpecsData(null);
     setError(null);
     lastFetchKey.current = '';
     if (dimension === 'region') setMetric('cluster_count');
@@ -477,13 +525,29 @@ const ResourceTrend: React.FC = () => {
       return { timePoints: bizData.time_points, rows, dimension: 'businesses' };
     }
 
+    if (dimension === 'specs' && specsData) {
+      const rows = specsData.specs.map((s) => {
+        const row: any = {
+          __key: `spec-${s.spec}`,
+          __name: s.spec,
+          __type: s.type || 'CPU',
+        };
+        for (const h of s.history) {
+          row[h.time] = h.node_count;
+        }
+        return row;
+      });
+      return { timePoints: specsData.time_points, rows, dimension: 'specs' };
+    }
+
     return { timePoints: [], rows: [], dimension };
   };
 
   const tableInfo = buildTableData();
   const hasData = dimension === 'region' ? regionData.length > 0
     : dimension === 'node_pools' ? (npData?.time_points?.length ?? 0) > 0
-    : (bizData?.time_points?.length ?? 0) > 0;
+    : dimension === 'businesses' ? (bizData?.time_points?.length ?? 0) > 0
+    : (specsData?.time_points?.length ?? 0) > 0;
 
   return (
     <div>

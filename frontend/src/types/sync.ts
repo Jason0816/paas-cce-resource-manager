@@ -122,6 +122,24 @@ export interface BusinessesTrendResponse {
   businesses: BusinessTrendSummary[];
 }
 
+// ── Spec Trend (aggregate) ──
+
+export interface SpecHistoryPoint {
+  time: string;
+  node_count: number;
+}
+
+export interface SpecTrendSummary {
+  spec: string;
+  type: string;
+  history: SpecHistoryPoint[];
+}
+
+export interface SpecsTrendResponse {
+  time_points: string[];
+  specs: SpecTrendSummary[];
+}
+
 // ── Spec Distribution ──
 
 export interface SpecDistributionTrend {
@@ -138,6 +156,6 @@ export interface TrendPoint {
 
 // ── Dimension ──
 
-export type TrendDimension = 'region' | 'node_pools' | 'businesses';
+export type TrendDimension = 'region' | 'node_pools' | 'businesses' | 'specs';
 
 export type ViewMode = 'chart' | 'table';

@@ -7,6 +7,7 @@ import {
   NodePoolsTrendResponse,
   BusinessTrendItem,
   BusinessesTrendResponse,
+  SpecsTrendResponse,
   SpecDistributionTrend,
 } from '../types/sync';
 
@@ -47,6 +48,13 @@ export const syncHistoryApi = {
     start_time?: string;
     end_time?: string;
   }) => apiClient.get<BusinessTrendItem[]>('/sync-history/business', { params }),
+
+  /** 规格汇总趋势（全量，按区域聚合） */
+  getSpecsTrend: (params: {
+    region_id: number;
+    start_time?: string;
+    end_time?: string;
+  }) => apiClient.get<SpecsTrendResponse>('/sync-history/specs', { params }),
 
   /** 规格分布明细 */
   getSpecDistribution: (params: {

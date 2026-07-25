@@ -12,6 +12,7 @@ from database import get_db
 from models.sync_snapshot import SyncSnapshot, SyncSnapshotNodePool
 from models.region import Region
 from models.node_pool import NodePool
+from models.spec import Spec
 from schemas.sync import SyncSnapshotResponse, SyncSnapshotNodePoolResponse
 from utils.response import success_response, error_response
 
@@ -349,6 +350,85 @@ def get_businesses_trend(
     return success_response({
         "time_points": time_points,
         "businesses": result_biz,
+    })
+
+
+# ── 规格汇总趋势 ──────────────────────────────────────────────────
+
+@router.get("/specs")
+def get_specs_trend(
+    region_id: int = Query(..., description="区域ID（必填）"),
+    start_time: str | None = Query(None, description="开始时间"),
+    end_time: str | None = Query(None, description="结束时间"),
+    db: Session = Depends(get_db),
+):
+    """规格维度汇总 — 按规格名称汇聚该区域所有节点池在每个快照时间点的节点总数。
+
+    数据结构: { time_points: [...], specs: [{spec, history: [{time, node_count}]}] }
+    """
+    start_dt, end_dt = _parse_time(start_time, end_time)
+
+    # 获取该 region 下所有有效 snapshots，按时排序
+    snap_query = db.query(SyncSnapshot).filter(SyncSnapshot.region_id == region_id)
+    if start_dt:
+        snap_query = snap_query.filter(SyncSnapshot.sync_time >= start_dt)
+    if end_dt:
+        snap_query = snap_query.filter(SyncSnapshot.sync_time <= end_dt)
+    snaps = snap_query.order_by(SyncSnapshot.sync_time.asc()).all()
+    if not snaps:
+        return success_response({"time_points": [], "specs": []})
+
+    snap_ids = [s.id for s in snaps]
+    time_points = [s.sync_time.isoformat() for s in snaps]
+    snap_time_map = {s.id: s.sync_time.isoformat() for s in snaps}
+
+    # 查询所有明细
+    details = db.query(SyncSnapshotNodePool).filter(
+        SyncSnapshotNodePool.snapshot_id.in_(snap_ids)
+    ).all()
+
+    # 按 spec 字段分组聚合：{spec_name: {time: total_node_count}}
+    spec_data: dict[str, dict[str, int]] = {}
+    for d in details:
+        spec_name = (d.spec or "").strip()
+        if not spec_name:
+            continue
+        t = snap_time_map.get(d.snapshot_id)
+        if not t:
+            continue
+        if spec_name not in spec_data:
+            spec_data[spec_name] = {}
+        spec_data[spec_name][t] = spec_data[spec_name].get(t, 0) + (d.node_count or 0)
+
+    # 查询规格类型映射
+    spec_name_to_type: dict[str, str] = {}
+    all_spec_names = list(spec_data.keys())
+    if all_spec_names:
+        spec_rows = db.query(Spec).filter(Spec.name.in_(all_spec_names)).all()
+        for s in spec_rows:
+            spec_name_to_type[s.name] = (s.type or "CPU").strip()
+
+    # 构建返回结构（按类型排序：NPU → GPU → CPU，同类型内按名称排序）
+    TYPE_ORDER = {"NPU": 0, "GPU": 1, "CPU": 2}
+    sorted_specs = sorted(spec_data.keys(), key=lambda n: (TYPE_ORDER.get(spec_name_to_type.get(n, "CPU"), 99), n))
+    result_specs = []
+    for spec_name in sorted_specs:
+        time_map = spec_data[spec_name]
+        history = []
+        for tp in time_points:
+            history.append({
+                "time": tp,
+                "node_count": time_map.get(tp, 0),
+            })
+        result_specs.append({
+            "spec": spec_name,
+            "type": spec_name_to_type.get(spec_name, "CPU"),
+            "history": history,
+        })
+
+    return success_response({
+        "time_points": time_points,
+        "specs": result_specs,
     })
 
 
