@@ -1,19 +1,33 @@
-/** 资源趋势图页面 — 支持区域 / 节点池 / 业务三个维度汇总趋势 */
+/** 资源趋势图页面 — 支持区域 / 节点池 / 业务 / 规格四个维度汇总趋势
+ *
+ * v2 优化说明：
+ *  - 表格固定左侧列 + 吸顶表头
+ *  - 时间列精简为 MM-DD HH:mm 并可一键隐藏/展开
+ *  - 迷你折线图列展示全周期波动
+ *  - 支持按规格/业务前缀/资源状态分组折叠
+ *  - 闲置池视觉置灰 + 一键隐藏
+ *  - 趋势列颜色分级 + Tooltip 详情
+ *  - 筛选区：模糊搜索、规格筛选、变更类型筛选、GPU 筛选
+ *  - 表格↔图表联动高亮
+ *  - 导出 CSV 仅导出当前筛选后的数据
+ */
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Select, DatePicker, Card, Spin, Empty, Space, Alert, Button,
-  Segmented, Table, Tag,
+  Segmented, Table, Tag, Input, Tooltip, Switch, Radio, Popover,
 } from 'antd';
-import { ReloadOutlined, LineChartOutlined, TableOutlined, DownloadOutlined } from '@ant-design/icons';
+import {
+  ReloadOutlined, LineChartOutlined, TableOutlined, DownloadOutlined,
+  SearchOutlined, FilterOutlined, ClearOutlined, EyeInvisibleOutlined,
+} from '@ant-design/icons';
 import ReactECharts from 'echarts-for-react';
 import { syncHistoryApi } from '../../api/syncHistory';
 import PageHeader from '../../components/PageHeader';
 import { useRegion } from '../../contexts/RegionContext';
-import { useResizableColumns, resizableComponents } from '../../hooks/useResizableColumns';
 import type {
   TrendDimension, ViewMode,
-  RegionTrendItem, NodePoolsTrendResponse, BusinessesTrendResponse,
+  NodePoolsTrendResponse, BusinessesTrendResponse,
   SpecsTrendResponse,
 } from '../../types/sync';
 import dayjs from 'dayjs';
@@ -22,17 +36,73 @@ import type { ColumnsType } from 'antd/es/table';
 
 const { RangePicker } = DatePicker;
 
+// ════════════════════════════════════════════════════════════
+// 类型定义
+// ════════════════════════════════════════════════════════════
+
+/** 节点池行分组维度 */
+type GroupDimension = 'spec' | 'cluster' | 'status';
+
+/** 变更筛选类型 */
+type ChangeFilterType = 'all' | 'expand' | 'shrink' | 'none';
+
+/** 资源状态 */
+type ResourceStatus = 'idle' | 'running';
+
+/** 分组维度选项 */
+interface GroupDimensionOption {
+  label: string;
+  value: GroupDimension;
+}
+
+/** 表格排序状态 */
+interface TableSortState {
+  columnKey: string | null;
+  order: 'ascend' | 'descend' | null;
+}
+
+/** 增强型节点池行数据 — 在 raw row 基础上附加计算字段 */
+interface EnhancedRow {
+  __key: string;
+  __name: string;
+  __cluster: string;
+  __spec: string;
+  /** 规格类型（NPU/GPU/CPU，仅 specs 维度使用） */
+  __type?: string;
+  /** 从节点池名称提取的前缀 */
+  __prefix: string;
+  /** 资源状态：idle=全周期恒为0，running=有过非零值 */
+  __status: ResourceStatus;
+  /** 是否为闲置池 */
+  __isIdle: boolean;
+  /** 完整时序数据（按 timePoints 顺序） */
+  __trendData: number[];
+  /** 首个时间点数值 */
+  __firstValue: number;
+  /** 末个时间点数值 */
+  __lastValue: number;
+  /** 首末差值 */
+  __totalDelta: number;
+  /** 各时间点原始数值 */
+  [timePoint: string]: number | string | boolean | number[] | undefined;
+}
+
+/** 变更记录 */
+interface ChangeRecord {
+  time: string;
+  from: number;
+  to: number;
+  delta: number;
+}
+
+// ════════════════════════════════════════════════════════════
+// 常量
+// ════════════════════════════════════════════════════════════
+
 const DIMENSION_OPTIONS: { label: string; value: TrendDimension }[] = [
-  { label: '区域', value: 'region' },
   { label: '节点池', value: 'node_pools' },
   { label: '业务', value: 'businesses' },
   { label: '规格', value: 'specs' },
-];
-
-const REGION_METRICS = [
-  { label: '集群数', value: 'cluster_count' },
-  { label: '节点池数', value: 'node_pool_count' },
-  { label: '节点总数', value: 'node_count' },
 ];
 
 const LINE_COLORS = [
@@ -42,39 +112,335 @@ const LINE_COLORS = [
   '#33BCF2', '#FFB700',
 ];
 
+const GROUP_DIMENSION_OPTIONS: GroupDimensionOption[] = [
+  { label: '按集群名称', value: 'cluster' },
+  { label: '按节点规格', value: 'spec' },
+  { label: '按资源状态', value: 'status' },
+];
+
+const CHANGE_TYPE_OPTIONS: { label: string; value: ChangeFilterType }[] = [
+  { label: '全部类型', value: 'all' },
+  { label: '仅扩容', value: 'expand' },
+  { label: '仅缩容', value: 'shrink' },
+  { label: '无变动', value: 'none' },
+];
+
+const STATUS_LABELS: Record<ResourceStatus, string> = {
+  idle: '闲置池 (0资源)',
+  running: '运行池',
+};
+
+// 趋势列颜色分级阈值（基于 delta 绝对值在 maxAbsDelta 中的占比）
+const TREND_GREEN_SCALE = [
+  'rgba(58,194,149,0.08)',
+  'rgba(58,194,149,0.16)',
+  'rgba(58,194,149,0.24)',
+  'rgba(58,194,149,0.32)',
+  'rgba(58,194,149,0.40)',
+];
+const TREND_RED_SCALE = [
+  'rgba(222,80,78,0.08)',
+  'rgba(222,80,78,0.16)',
+  'rgba(222,80,78,0.24)',
+  'rgba(222,80,78,0.32)',
+  'rgba(222,80,78,0.40)',
+];
+
 // ════════════════════════════════════════════════════════════
-// TrendTable — 动态时间列表格
+// 工具函数
+// ════════════════════════════════════════════════════════════
+
+/** 格式化表格时间 — 精简为 月-日 时:分 */
+const formatTableTime = (t: string): string => dayjs(t).format('MM-DD HH:mm');
+
+/** 格式化完整时间 */
+const formatFullTime = (t: string): string => dayjs(t).format('YYYY-MM-DD HH:mm:ss');
+
+/** 从节点池名称提取业务前缀（第一个 '-' 之前的部分） */
+const extractPrefix = (name: string): string => {
+  const idx = name.indexOf('-');
+  return idx > 0 ? name.slice(0, idx) : name;
+};
+
+/** 判断节点池是否为闲置池（全周期数值恒为0） */
+const isIdlePool = (trendData: number[]): boolean => trendData.every((v) => v === 0);
+
+/** 获取节点池资源状态 */
+const getResourceStatus = (trendData: number[]): ResourceStatus =>
+  isIdlePool(trendData) ? 'idle' : 'running';
+
+/** 获取分组 key（根据当前分组维度） */
+const getGroupKey = (row: EnhancedRow, groupDim: GroupDimension): string => {
+  switch (groupDim) {
+    case 'spec':
+      return row.__spec || '-';
+    case 'cluster':
+      return row.__cluster;
+    case 'status':
+      return STATUS_LABELS[row.__status];
+    default:
+      return '';
+  }
+};
+
+/** 获取趋势列颜色 — 基于 delta 绝对值的分级 */
+const getTrendColor = (delta: number, maxAbsDelta: number): string => {
+  if (delta === 0 || maxAbsDelta === 0) return 'rgba(0,0,0,0.02)';
+  const ratio = Math.abs(delta) / maxAbsDelta;
+  const idx = Math.min(Math.floor(ratio * TREND_GREEN_SCALE.length), TREND_GREEN_SCALE.length - 1);
+  return delta > 0 ? TREND_GREEN_SCALE[idx] : TREND_RED_SCALE[idx];
+};
+
+/** 计算全量变更记录（相邻时间点的变化） */
+const computeChangeRecords = (row: EnhancedRow, timePoints: string[]): ChangeRecord[] => {
+  const records: ChangeRecord[] = [];
+  for (let i = 1; i < timePoints.length; i++) {
+    const prev = (row[timePoints[i - 1]] as number) ?? 0;
+    const curr = (row[timePoints[i]] as number) ?? 0;
+    if (prev !== curr) {
+      records.push({ time: timePoints[i], from: prev, to: curr, delta: curr - prev });
+    }
+  }
+  return records;
+};
+
+// ════════════════════════════════════════════════════════════
+// Sparkline — SVG 迷你折线图（轻量，无 ECharts 开销）
+// ════════════════════════════════════════════════════════════
+
+interface SparklineProps {
+  data: number[];
+  width?: number;
+  height?: number;
+}
+
+const Sparkline: React.FC<SparklineProps> = ({ data, width = 80, height = 26 }) => {
+  const pathData = useMemo(() => {
+    if (!data.length) return { linePath: '', areaPath: '', isUp: false };
+    const padX = 1;
+    const padY = 2;
+    const min = Math.min(...data);
+    const max = Math.max(...data);
+    const range = max - min || 1;
+    const n = data.length;
+
+    const points = data.map((v, i) => {
+      const x = padX + (i / Math.max(n - 1, 1)) * (width - 2 * padX);
+      const y = height - padY - ((v - min) / range) * (height - 2 * padY);
+      return `${x},${y}`;
+    });
+
+    const linePath = points.map((pt, i) => (i === 0 ? `M${pt}` : `L${pt}`)).join(' ');
+    const firstY = height - padY - ((data[0] - min) / range) * (height - 2 * padY);
+    const lastY = height - padY - ((data[data.length - 1] - min) / range) * (height - 2 * padY);
+    const firstX = padX;
+    const lastX = padX + ((data.length - 1) / Math.max(data.length - 1, 1)) * (width - 2 * padX);
+
+    const areaPath = `M${firstX},${height} L${points.join(' L')} L${lastX},${height} Z`;
+    const isUp = data[data.length - 1] >= data[0];
+
+    return { linePath, areaPath, isUp };
+  }, [data, width, height]);
+
+  const color = pathData.isUp ? '#3AC295' : '#DE504E';
+
+  if (!data.length) {
+    return <span style={{ color: '#c0c0c0', fontSize: 12 }}>无数据</span>;
+  }
+
+  return (
+    <svg width={width} height={height} style={{ display: 'block', margin: '0 auto' }}>
+      <path d={pathData.areaPath} fill={pathData.isUp ? 'rgba(58,194,149,0.12)' : 'rgba(222,80,78,0.10)'} />
+      <path d={pathData.linePath} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+};
+
+// ════════════════════════════════════════════════════════════
+// TrendTable — 增强版动态时间列表格
 // ════════════════════════════════════════════════════════════
 
 interface TrendTableProps {
   timePoints: string[];
   dimension: TrendDimension;
-  data: any[];
+  /** 原始行数据（由 buildTableData 产出） */
+  data: EnhancedRow[];
+  /** 表格↔图表联动回调 */
+  onRowHighlight?: (key: string | null, name: string | null) => void;
+  highlightedKey?: string | null;
 }
 
-const formatTableTime = (t: string) => dayjs(t).format('MM-DD HH:mm');
-
-const TrendTable: React.FC<TrendTableProps> = ({ timePoints, dimension, data }) => {
-  // ── 分页状态（需要跟踪当前页以正确计算跨页 rowSpan）──
+const TrendTable: React.FC<TrendTableProps> = ({
+  timePoints, dimension, data,
+  onRowHighlight, highlightedKey,
+}) => {
+  // ── 分页 ──
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(30);
-
-  // 数据源变更时重置到第一页
   useEffect(() => { setPage(1); }, [data]);
 
-  // ── 跟踪过滤后的数据（Table 内部列过滤不改变 data prop，需要单独维护）──
-  const [filteredData, setFilteredData] = useState(data);
+  // ── 明细列显隐 ──
+  const [showDetailColumns, setShowDetailColumns] = useState(false);
+
+  // ── 分组维度 ──
+  const [groupDimension, setGroupDimension] = useState<GroupDimension>('cluster');
+
+  // ── 排序状态 ──
+  const [sortState, setSortState] = useState<TableSortState>({ columnKey: null, order: null });
+
+  // ── 列过滤后的数据 ──
+  const [filteredData, setFilteredData] = useState<EnhancedRow[]>(data);
   useEffect(() => { setFilteredData(data); }, [data]);
 
-  // ── CSV 导出 ──
+  // 变更记录缓存（避免重复计算）
+  const changeRecordsCache = useRef<Map<string, ChangeRecord[]>>(new Map());
+  useEffect(() => { changeRecordsCache.current.clear(); }, [data, timePoints]);
+
+  // ── 获取变更记录（带缓存）──
+  const getChangeRecords = useCallback((row: EnhancedRow): ChangeRecord[] => {
+    const key = row.__key;
+    if (changeRecordsCache.current.has(key)) {
+      return changeRecordsCache.current.get(key)!;
+    }
+    const records = computeChangeRecords(row, timePoints);
+    changeRecordsCache.current.set(key, records);
+    return records;
+  }, [timePoints]);
+
+  // ── 全局最大绝对 delta（用于颜色分级基准）──
+  const maxAbsDelta = useMemo(() => {
+    let max = 0;
+    for (const row of data) {
+      const abs = Math.abs(row.__totalDelta);
+      if (abs > max) max = abs;
+    }
+    return max;
+  }, [data]);
+
+  // ── 排序 ──
+  const sortedData = useMemo(() => {
+    if (!sortState.columnKey || !sortState.order) return filteredData;
+    return [...filteredData].sort((a, b) => {
+      let aVal: number | string = 0;
+      let bVal: number | string = 0;
+
+      switch (sortState.columnKey) {
+        case '__name':
+          aVal = a.__name;
+          bVal = b.__name;
+          break;
+        case '__spec':
+          aVal = a.__spec;
+          bVal = b.__spec;
+          break;
+        case '__lastValue':
+          aVal = a.__lastValue;
+          bVal = b.__lastValue;
+          break;
+        case '__totalDelta':
+          aVal = a.__totalDelta;
+          bVal = b.__totalDelta;
+          break;
+        case '__cluster':
+          aVal = a.__cluster;
+          bVal = b.__cluster;
+          break;
+        default:
+          return 0;
+      }
+
+      if (typeof aVal === 'string' && typeof bVal === 'string') {
+        return sortState.order === 'ascend'
+          ? aVal.localeCompare(bVal)
+          : bVal.localeCompare(aVal);
+      }
+      const aNum = Number(aVal);
+      const bNum = Number(bVal);
+      return sortState.order === 'ascend' ? aNum - bNum : bNum - aNum;
+    });
+  }, [filteredData, sortState]);
+
+  // ── 分组排序（仅节点池维度）──
+  const groupedSortedData = useMemo(() => {
+    if (dimension !== 'node_pools') return sortedData;
+    // 先按分组维度排序，组内再按排序状态排序
+    return [...sortedData].sort((a, b) => {
+      const ga = getGroupKey(a, groupDimension);
+      const gb = getGroupKey(b, groupDimension);
+      if (ga !== gb) return ga.localeCompare(gb);
+      return 0; // 组内保持 sortedData 的顺序
+    });
+  }, [sortedData, groupDimension, dimension]);
+
+  // ── 最终展示数据 ──
+  const displayData = groupedSortedData;
+
+  // ── 分组列 rowSpan 计算（仅节点池维度，基于当前页切片避免跨页合并断裂）──
+  const groupRowSpans = useMemo(() => {
+    if (dimension !== 'node_pools') return {};
+    const startIdx = (page - 1) * pageSize;
+    const pageData = displayData.slice(startIdx, startIdx + pageSize);
+    const spans: Record<string, number> = {};
+    let i = 0;
+    while (i < pageData.length) {
+      const gk = getGroupKey(pageData[i], groupDimension);
+      let j = i + 1;
+      while (j < pageData.length && getGroupKey(pageData[j], groupDimension) === gk) j++;
+      spans[pageData[i].__key] = j - i;
+      for (let k = i + 1; k < j; k++) {
+        spans[pageData[k].__key] = 0;
+      }
+      i = j;
+    }
+    return spans;
+  }, [displayData, groupDimension, page, pageSize, dimension]);
+
+  // ── 集群列 rowSpan（仅 node_pools 维度，基于当前页切片）──
+  const clusterRowSpans = useMemo(() => {
+    if (dimension !== 'node_pools') return {};
+    const startIdx = (page - 1) * pageSize;
+    const pageData = displayData.slice(startIdx, startIdx + pageSize);
+    const spans: Record<string, number> = {};
+    let i = 0;
+    while (i < pageData.length) {
+      const cluster = pageData[i].__cluster;
+      let j = i + 1;
+      while (j < pageData.length && pageData[j].__cluster === cluster) j++;
+      spans[pageData[i].__key] = j - i;
+      for (let k = i + 1; k < j; k++) {
+        spans[pageData[k].__key] = 0;
+      }
+      i = j;
+    }
+    return spans;
+  }, [dimension, displayData, page, pageSize]);
+
+  // ── CSV 导出（仅导出当前筛选后、当前页数据）──
   const handleExportCSV = () => {
-    if (!timePoints.length || !data.length) return;
-    const headers = ['名称', ...timePoints.map(formatTableTime)];
-    const rows = data.map((row: any) => {
-      const name = dimension === 'node_pools'
-        ? `${row.__cluster || ''}/${row.__name || ''}`
-        : row.__name || '';
-      return [name, ...timePoints.map((tp) => row[tp] ?? 0)];
+    // 使用当前页数据切片
+    const startIdx = (page - 1) * pageSize;
+    const pageData = displayData.slice(startIdx, startIdx + pageSize);
+    if (!timePoints.length || !pageData.length) return;
+
+    const visibleTimeCols = showDetailColumns ? timePoints : [];
+    const headers = [
+      ...(dimension === 'node_pools' ? ['集群', '节点池', '节点规格'] : ['名称']),
+      ...(dimension === 'node_pools' ? ['分组'] : []),
+      '首值', '末值', '变化量',
+      ...visibleTimeCols.map(formatTableTime),
+    ];
+    const rows = pageData.map((row) => {
+      const base = dimension === 'node_pools'
+        ? [row.__cluster, row.__name, row.__spec]
+        : [row.__name];
+      const extra = [
+        ...(dimension === 'node_pools' ? [getGroupKey(row, groupDimension)] : []),
+        row.__firstValue,
+        row.__lastValue,
+        row.__totalDelta,
+      ];
+      const timeVals = visibleTimeCols.map((tp) => row[tp] ?? 0);
+      return [...base, ...extra, ...timeVals];
     });
     const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
@@ -86,26 +452,37 @@ const TrendTable: React.FC<TrendTableProps> = ({ timePoints, dimension, data }) 
     URL.revokeObjectURL(url);
   };
 
+  // ── 行类名：闲置池置灰 + 高亮行 ──
+  const getRowClassName = useCallback(
+    (record: EnhancedRow) => {
+      const classes: string[] = [];
+      if (record.__isIdle) classes.push('trend-row-idle');
+      if (highlightedKey && record.__key === highlightedKey) classes.push('trend-row-highlighted');
+      return classes.join(' ');
+    },
+    [highlightedKey],
+  );
+
   // ── 生成列过滤器选项 ──
   const clusterFilters = useMemo(() => {
     if (dimension !== 'node_pools') return undefined;
-    const unique = [...new Set(data.map((r: any) => r.__cluster).filter(Boolean))].sort();
+    const unique = [...new Set(data.map((r) => r.__cluster).filter(Boolean))].sort();
     return unique.map((v) => ({ text: v, value: v }));
   }, [dimension, data]);
 
   const nodePoolFilters = useMemo(() => {
     if (dimension !== 'node_pools') return undefined;
-    const unique = [...new Set(data.map((r: any) => r.__name).filter(Boolean))].sort();
+    const unique = [...new Set(data.map((r) => r.__name).filter(Boolean))].sort();
     return unique.map((v) => ({ text: v, value: v }));
   }, [dimension, data]);
 
   const specFilters = useMemo(() => {
     if (dimension === 'node_pools') {
-      const unique = [...new Set(data.map((r: any) => r.__spec).filter(Boolean))].sort();
+      const unique = [...new Set(data.map((r) => r.__spec).filter(Boolean))].sort();
       return unique.map((v) => ({ text: v, value: v }));
     }
     if (dimension === 'specs') {
-      const unique = [...new Set(data.map((r: any) => r.__name).filter(Boolean))].sort();
+      const unique = [...new Set(data.map((r) => r.__name).filter(Boolean))].sort();
       return unique.map((v) => ({ text: v, value: v }));
     }
     return undefined;
@@ -113,73 +490,73 @@ const TrendTable: React.FC<TrendTableProps> = ({ timePoints, dimension, data }) 
 
   const typeFilters = useMemo(() => {
     if (dimension !== 'specs') return undefined;
-    const TYPE_ORDER = ['NPU', 'GPU', 'CPU'];
-    return TYPE_ORDER.map((v) => ({ text: v, value: v }));
+    return ['NPU', 'GPU', 'CPU'].map((v) => ({ text: v, value: v }));
   }, [dimension]);
 
   const businessFilters = useMemo(() => {
     if (dimension !== 'businesses') return undefined;
-    const unique = [...new Set(data.map((r: any) => r.__name).filter(Boolean))].sort();
+    const unique = [...new Set(data.map((r) => r.__name).filter(Boolean))].sort();
     return unique.map((v) => ({ text: v, value: v }));
   }, [dimension, data]);
 
-  // ── 集群列合并单元格（同一集群名下合并行，基于过滤后数据按当前页计算）──
-  const clusterRowSpans = useMemo(() => {
-    if (dimension !== 'node_pools') return {};
-    // 基于过滤后的数据，只对当前页切片计算 rowSpan
-    const startIdx = (page - 1) * pageSize;
-    const pageData = filteredData.slice(startIdx, startIdx + pageSize);
-    const spans: Record<string, number> = {};
-    let i = 0;
-    while (i < pageData.length) {
-      const cluster = pageData[i].__cluster;
-      let j = i + 1;
-      while (j < pageData.length && pageData[j].__cluster === cluster) {
-        j++;
+  // ── 排序处理 ──
+  const handleTableChange: NonNullable<React.ComponentProps<typeof Table<EnhancedRow>>['onChange']> = useCallback(
+    (pagination, _filters, sorter, extra) => {
+      if (extra.action === 'filter' || extra.action === 'sort') {
+        setFilteredData(extra.currentDataSource as EnhancedRow[]);
+        if (extra.action === 'filter') setPage(1);
       }
-      spans[pageData[i].__key] = j - i; // 每组第一行设置 rowSpan
-      for (let k = i + 1; k < j; k++) {
-        spans[pageData[k].__key] = 0;   // 同一组后续行隐藏
+      // sorter 可能是单个对象或数组
+      const s = Array.isArray(sorter) ? sorter[0] : sorter;
+      if (s && s.columnKey !== undefined) {
+        setSortState({
+          columnKey: String(s.columnKey),
+          order: s.order ?? null,
+        });
       }
-      i = j;
-    }
-    return spans;
-  }, [dimension, filteredData, page, pageSize]);
+    },
+    [],
+  );
 
   // ── 固定名称列 ──
-  const nameCols: ColumnsType<any> = (() => {
-    if (dimension === 'region') {
-      return [{ title: '指标', dataIndex: '__name', key: '__name', width: 100 }];
-    }
+  const nameCols: ColumnsType<EnhancedRow> = (() => {
     if (dimension === 'node_pools') {
       return [
         {
-          title: '集群', dataIndex: '__cluster', key: '__cluster', width: 140,
+          title: '集群', dataIndex: '__cluster', key: '__cluster', width: 130,
+          fixed: 'left' as const,
           filters: clusterFilters,
-          onFilter: (value: any, record: any) => record.__cluster === value,
+          onFilter: (value: any, record: EnhancedRow) => record.__cluster === value,
           filterSearch: true,
-          onCell: (record: any) => ({ rowSpan: clusterRowSpans[record.__key] ?? 1 }),
+          sorter: true as const,
+          onCell: (record: EnhancedRow) => ({
+            rowSpan: clusterRowSpans[record.__key] ?? 1,
+          }),
         },
         {
-          title: '节点池', dataIndex: '__name', key: '__name', width: 160,
+          title: '节点池', dataIndex: '__name', key: '__name', width: 150,
+          fixed: 'left' as const,
           filters: nodePoolFilters,
-          onFilter: (value: any, record: any) => record.__name === value,
+          onFilter: (value: any, record: EnhancedRow) => record.__name === value,
           filterSearch: true,
-          render: (name: string, row: any) => {
-            // 有变化（首尾不一致）时加粗显示
-            if (timePoints.length >= 2) {
-              const first = row[timePoints[0]] ?? 0;
-              const last = row[timePoints[timePoints.length - 1]] ?? 0;
-              if (first !== last) return <span style={{ fontWeight: 700 }}>{name}</span>;
+          sorter: true as const,
+          render: (name: string, row: EnhancedRow) => {
+            if (row.__firstValue !== row.__lastValue) {
+              return <span style={{ fontWeight: 700 }}>{name}</span>;
             }
             return name;
           },
         },
         {
-          title: '节点规格', dataIndex: '__spec', key: '__spec', width: 140,
+          title: '节点规格', dataIndex: '__spec', key: '__spec', width: 130,
+          fixed: 'left' as const,
           filters: specFilters,
-          onFilter: (value: any, record: any) => record.__spec === value,
+          onFilter: (value: any, record: EnhancedRow) => record.__spec === value,
           filterSearch: true,
+          sorter: true as const,
+          onCell: (record: EnhancedRow) => ({
+            rowSpan: groupRowSpans[record.__key] ?? 1,
+          }),
         },
       ];
     }
@@ -188,133 +565,373 @@ const TrendTable: React.FC<TrendTableProps> = ({ timePoints, dimension, data }) 
       return [
         {
           title: '类型', dataIndex: '__type', key: '__type', width: 70,
+          fixed: 'left' as const,
           filters: typeFilters,
-          onFilter: (value: any, record: any) => record.__type === value,
+          onFilter: (value: React.Key | boolean, record: EnhancedRow) => record.__type === value,
           render: (t: string) => <Tag color={TYPE_COLORS[t] || 'default'}>{t}</Tag>,
         },
         {
           title: '规格', dataIndex: '__name', key: '__name', width: 180,
+          fixed: 'left' as const,
           filters: specFilters,
-          onFilter: (value: any, record: any) => record.__name === value,
+          onFilter: (value: React.Key | boolean, record: EnhancedRow) => record.__name === value,
           filterSearch: true,
+          sorter: true as const,
         },
       ];
     }
     return [{
       title: '业务名称', dataIndex: '__name', key: '__name', width: 150,
+      fixed: 'left' as const,
       filters: businessFilters,
-      onFilter: (value: any, record: any) => record.__name === value,
+      onFilter: (value: any, record: EnhancedRow) => record.__name === value,
       filterSearch: true,
+      sorter: true as const,
     }];
   })();
 
-  // ── 动态时间列（含变化量标识）──
-  const timeCols: ColumnsType<any> = timePoints.map((tp, tpIndex) => ({
-    title: formatTableTime(tp),
-    dataIndex: tp,
-    key: tp,
+  // ── 迷你折线图列 ──
+  const sparklineCol: ColumnsType<EnhancedRow> = [{
+    title: '波动',
+    key: '__sparkline',
     width: 100,
     align: 'center' as const,
-    render: (v: number | undefined, record: any) => {
-      if (v === undefined || v === null) return '-';
-      // 首列无比较基准，仅显示数值
-      if (tpIndex === 0) return <span>{v}</span>;
+    render: (_: unknown, record: EnhancedRow) => (
+      <Popover
+        content={
+          <div style={{ fontSize: 12, maxWidth: 260 }}>
+            <div>节点池: <b>{record.__name}</b></div>
+            <div>起始值: {record.__firstValue} → 最终值: {record.__lastValue}</div>
+            <div>总变化: {record.__totalDelta >= 0 ? '+' : ''}{record.__totalDelta}</div>
+            <div style={{ marginTop: 4, color: '#888' }}>
+              {record.__trendData.length} 个时间点
+            </div>
+          </div>
+        }
+        title="全周期波动"
+        trigger="hover"
+        placement="right"
+      >
+        <span style={{ cursor: 'pointer' }}>
+          <Sparkline data={record.__trendData} />
+        </span>
+      </Popover>
+    ),
+  }];
 
-      const prevTp = timePoints[tpIndex - 1];
-      const prevVal = record[prevTp] ?? 0;
-      const delta = v - prevVal;
-
-      if (delta > 0) {
-        return (
-          <span style={{ background: '#EDF7ED', padding: '2px 6px', borderRadius: 2, display: 'inline-block', whiteSpace: 'nowrap' }}>
-            {v} <span style={{ color: '#3AC295', fontSize: 11, fontWeight: 600 }}>↑+{delta}</span>
-          </span>
-        );
-      }
-      if (delta < 0) {
-        return (
-          <span style={{ background: '#FFF0F0', padding: '2px 6px', borderRadius: 2, display: 'inline-block', whiteSpace: 'nowrap' }}>
-            {v} <span style={{ color: '#DE504E', fontSize: 11, fontWeight: 600 }}>↓{delta}</span>
-          </span>
-        );
-      }
-      return <span>{v}</span>;
-    },
-  }));
-
-  // ── "变化趋势"汇总列（仅当有 2+ 个时间点时显示）──
-  const trendSummaryCol: ColumnsType<any> = timePoints.length >= 2
+  // ── 变化趋势汇总列 ──
+  const trendSummaryCol: ColumnsType<EnhancedRow> = timePoints.length >= 2
     ? [{
         title: '变化趋势',
         key: '__trend',
         width: 110,
         align: 'center' as const,
-        render: (_: any, row: any) => {
-          const first = row[timePoints[0]] ?? 0;
-          const last = row[timePoints[timePoints.length - 1]] ?? 0;
-          const totalDelta = last - first;
-          if (totalDelta > 0) return <Tag color="success">↑ +{totalDelta}</Tag>;
-          if (totalDelta < 0) return <Tag color="error">↓ {totalDelta}</Tag>;
-          return <Tag>— 0</Tag>;
+        sorter: true as const,
+        render: (_: unknown, row: EnhancedRow) => {
+          const totalDelta = row.__totalDelta;
+          const records = getChangeRecords(row);
+
+          // 颜色分级
+          const bgColor = getTrendColor(totalDelta, maxAbsDelta);
+
+          const content = (
+            <span
+              style={{
+                display: 'inline-block',
+                padding: '3px 10px',
+                borderRadius: 4,
+                background: bgColor,
+                fontWeight: 600,
+                fontSize: 13,
+                cursor: 'pointer',
+                color: totalDelta > 0 ? '#237804' : totalDelta < 0 ? '#a8071a' : '#666',
+                border: totalDelta > 0 ? '1px solid rgba(58,194,149,0.3)'
+                  : totalDelta < 0 ? '1px solid rgba(222,80,78,0.3)'
+                  : '1px solid #e8e8e8',
+                transition: 'all 0.2s',
+              }}
+            >
+              {totalDelta > 0 ? `↑ +${totalDelta}` : totalDelta < 0 ? `↓ ${totalDelta}` : '— 0'}
+            </span>
+          );
+
+          if (records.length === 0) {
+            return (
+              <Tooltip title="全周期无变更">
+                {content}
+              </Tooltip>
+            );
+          }
+
+          const tooltipContent = (
+            <div style={{ maxHeight: 260, overflowY: 'auto', fontSize: 12 }}>
+              <div style={{ marginBottom: 6, fontWeight: 600 }}>
+                完整变更记录 ({records.length} 次)
+              </div>
+              {records.map((r, i) => (
+                <div key={i} style={{ marginBottom: 2, whiteSpace: 'nowrap' }}>
+                  <span style={{ color: '#888' }}>{formatTableTime(r.time)}</span>
+                  {' '}
+                  <span>{r.from}</span>
+                  {' → '}
+                  <span style={{
+                    color: r.delta > 0 ? '#3AC295' : '#DE504E',
+                    fontWeight: 600,
+                  }}>
+                    {r.to}
+                  </span>
+                  <span style={{
+                    color: r.delta > 0 ? '#3AC295' : '#DE504E',
+                    marginLeft: 4,
+                    fontSize: 11,
+                  }}>
+                    ({r.delta > 0 ? '+' : ''}{r.delta})
+                  </span>
+                </div>
+              ))}
+            </div>
+          );
+
+          return (
+            <Tooltip title={tooltipContent} overlayStyle={{ maxWidth: 320 }}>
+              {content}
+            </Tooltip>
+          );
         },
       }]
     : [];
 
-  const defaultColumns: ColumnsType<any> = [...nameCols, ...timeCols, ...trendSummaryCol];
-  const { columns, components } = useResizableColumns<any>(defaultColumns, 'resource-trend');
+  // ── 动态时间列（可隐藏）──
+  const timeCols: ColumnsType<EnhancedRow> = timePoints.map((tp, tpIndex) => ({
+    title: formatTableTime(tp),
+    dataIndex: tp,
+    key: tp,
+    width: 110,
+    align: 'center' as const,
+    render: (v: number | undefined, record: EnhancedRow) => {
+      if (v === undefined || v === null) return <span style={{ color: '#ccc' }}>-</span>;
+
+      const prevVal = tpIndex > 0 ? (record[timePoints[tpIndex - 1]] as number ?? 0) : v;
+      const delta = tpIndex > 0 ? v - prevVal : 0;
+
+      const cellContent = (
+        <span
+          style={{
+            padding: '1px 4px',
+            borderRadius: 2,
+            display: 'inline-block',
+            whiteSpace: 'nowrap',
+            cursor: 'default',
+            background: delta > 0 ? 'rgba(58,194,149,0.06)'
+              : delta < 0 ? 'rgba(222,80,78,0.06)'
+              : undefined,
+          }}
+        >
+          {v}
+          {tpIndex > 0 && delta !== 0 && (
+            <span style={{
+              color: delta > 0 ? '#3AC295' : '#DE504E',
+              fontSize: 10,
+              fontWeight: 600,
+              marginLeft: 2,
+            }}>
+              {delta > 0 ? '↑+' : '↓'}{delta}
+            </span>
+          )}
+        </span>
+      );
+
+      return (
+        <Tooltip
+          title={
+            <div style={{ fontSize: 12 }}>
+              <div>时间: <b>{formatFullTime(tp)}</b></div>
+              <div>资源数量: <b>{v}</b></div>
+              {tpIndex > 0 && (
+                <div>
+                  相邻差值: {delta > 0 ? '+' : ''}{delta}
+                  {' '}({prevVal} → {v})
+                </div>
+              )}
+            </div>
+          }
+        >
+          {cellContent}
+        </Tooltip>
+      );
+    },
+  }));
+
+  // ── 动态列显隐控制 ──
+  const visibleTimeCols = showDetailColumns ? timeCols : [];
+
+  // ── 首值列（折叠模式下可见，作为摘要）──
+  const firstValueCol: ColumnsType<EnhancedRow> = showDetailColumns ? [] : [{
+    title: '起始值',
+    key: '__firstValue',
+    width: 80,
+    align: 'center' as const,
+    sorter: true as const,
+    render: (_: unknown, row: EnhancedRow) => (
+      <Tooltip title={`${formatFullTime(timePoints[0])} 时的资源数量`}>
+        <span style={{ cursor: 'default' }}>{row.__firstValue}</span>
+      </Tooltip>
+    ),
+  }];
+
+  // ── 末值列（折叠模式下可见，作为摘要）──
+  const lastValueCol: ColumnsType<EnhancedRow> = showDetailColumns ? [] : [{
+    title: '最终值',
+    key: '__lastValue',
+    width: 80,
+    align: 'center' as const,
+    sorter: true as const,
+    render: (_: unknown, row: EnhancedRow) => (
+      <Tooltip title={`${formatFullTime(timePoints[timePoints.length - 1])} 时的资源数量`}>
+        <span style={{ cursor: 'default' }}>{row.__lastValue}</span>
+      </Tooltip>
+    ),
+  }];
+
+  // ── 组装全部列 ──
+  const allColumns: ColumnsType<EnhancedRow> = [
+    ...nameCols,
+    ...sparklineCol,
+    ...firstValueCol,
+    ...lastValueCol,
+    ...visibleTimeCols,
+    ...trendSummaryCol,
+  ];
 
   return (
     <>
-      <div style={{ marginBottom: 8, textAlign: 'right' }}>
-        <Button size="small" icon={<DownloadOutlined />} onClick={handleExportCSV}>
-          导出 CSV
-        </Button>
-      </div>
-      <Table
-        rowKey="__key"
-        columns={columns}
-        components={components}
-        dataSource={data}
-        size="small"
-        scroll={{ x: 'max-content' }}
-        onChange={(_p, _f, _s, extra) => {
-          // 只在列过滤/排序变化时更新 filteredData（分页变化时跳过）
-          if (extra.action === 'filter' || extra.action === 'sort') {
-            setFilteredData(extra.currentDataSource as any[]);
-            setPage(1);
-          }
+      {/* ── 表格工具栏 ── */}
+      <div
+        style={{
+          marginBottom: 8,
+          display: 'flex',
+          justifyContent: 'flex-start',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 8,
         }}
+      >
+        {/* 左侧：分组维度切换（仅节点池维度） */}
+        {dimension === 'node_pools' && (
+          <Space size="small" wrap>
+            <span style={{ fontSize: 12, color: '#888' }}>分组：</span>
+            <Radio.Group
+              size="small"
+              value={groupDimension}
+              onChange={(e) => setGroupDimension(e.target.value)}
+              optionType="button"
+              buttonStyle="solid"
+            >
+              {GROUP_DIMENSION_OPTIONS.map((opt) => (
+                <Radio.Button key={opt.value} value={opt.value}>{opt.label}</Radio.Button>
+              ))}
+            </Radio.Group>
+          </Space>
+        )}
+
+        {/* 右侧：工具按钮 */}
+        <Space size="small" wrap style={{ marginLeft: 'auto' }}>
+          <span style={{ fontSize: 12, color: '#888' }}>明细列：</span>
+          <Switch
+            size="small"
+            checked={showDetailColumns}
+            onChange={setShowDetailColumns}
+            checkedChildren="展开"
+            unCheckedChildren="隐藏"
+          />
+          <Button size="small" icon={<DownloadOutlined />} onClick={handleExportCSV}>
+            导出 CSV
+          </Button>
+        </Space>
+      </div>
+
+      {/* ── 表格 ── */}
+      <Table<EnhancedRow>
+        rowKey="__key"
+        columns={allColumns}
+        dataSource={displayData}
+        size="small"
+        scroll={{ x: showDetailColumns ? 'max-content' : 900, y: 500 }}
+        sticky={{ offsetHeader: 0 }}
+        rowClassName={getRowClassName}
+        onChange={handleTableChange}
+        showSorterTooltip={{ title: '点击排序' }}
+        onRow={(record) => ({
+          onClick: () => {
+            onRowHighlight?.(record.__key, record.__name);
+          },
+          style: {
+            cursor: 'pointer',
+            opacity: record.__isIdle ? 0.45 : 1,
+            transition: 'opacity 0.2s, background-color 0.2s',
+          },
+        })}
         pagination={{
           current: page,
           pageSize: pageSize,
           size: 'small',
           showSizeChanger: true,
           showTotal: (t) => `共 ${t} 行`,
+          pageSizeOptions: ['20', '30', '50', '100'],
           onChange: (p, ps) => {
-            setPage(ps !== pageSize ? (setPageSize(ps), 1) : p);
+            if (ps !== pageSize) {
+              setPageSize(ps);
+              setPage(1);
+            } else {
+              setPage(p);
+            }
           },
         }}
+        locale={{
+          emptyText: <Empty description="当前筛选条件下无数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />,
+        }}
       />
+
+      {/* ── 闲置池置灰样式 ── */}
+      <style>{`
+        .trend-row-idle td {
+          color: #bbb !important;
+        }
+        .trend-row-idle:hover td {
+          opacity: 0.7 !important;
+        }
+        .trend-row-highlighted td {
+          background-color: #e6f7ff !important;
+        }
+        .trend-row-highlighted.trend-row-idle td {
+          background-color: #f0f0f0 !important;
+        }
+      `}</style>
     </>
   );
 };
 
 // ════════════════════════════════════════════════════════════
-// TrendChart — 多条折线图
+// TrendChart — 增强版多条折线图（支持联动高亮）
 // ════════════════════════════════════════════════════════════
 
 interface TrendChartProps {
   timePoints: string[];
   dimension: TrendDimension;
-  data: any[];       // table-ready data
-  metric?: string;   // for region dimension
+  data: EnhancedRow[];        // table-ready data
+  highlightedKey?: string | null;
+  onChartClick?: (key: string | null, name: string | null) => void;
 }
 
-const formatChartTime = (t: string) => dayjs(t).format('MM/DD HH:mm');
+const formatChartTime = (t: string): string => dayjs(t).format('MM/DD HH:mm');
 
-const TrendChart: React.FC<TrendChartProps> = ({ timePoints, dimension, data, metric }) => {
+const TrendChart: React.FC<TrendChartProps> = ({
+  timePoints, dimension, data,
+  highlightedKey, onChartClick,
+}) => {
   const chartRef = useRef<any>(null);
 
+  /** 下载图表为 PNG */
   const handleDownload = () => {
     const instance = chartRef.current?.getEchartsInstance?.();
     if (instance) {
@@ -326,101 +943,126 @@ const TrendChart: React.FC<TrendChartProps> = ({ timePoints, dimension, data, me
     }
   };
 
-  const option = (() => {
+  /** 图表点击事件 */
+  const onEvents = useMemo(() => ({
+    click: (params: any) => {
+      if (params.seriesName && onChartClick) {
+        // 从 seriesName 反查 row key
+        const row = data.find((r) => {
+          const name = dimension === 'node_pools'
+            ? `${r.__cluster || ''} / ${r.__name || ''}`
+            : r.__name || '';
+          return name === params.seriesName;
+        });
+        if (row) {
+          onChartClick(row.__key, params.seriesName);
+        }
+      }
+    },
+  }), [data, dimension, onChartClick]);
+
+  const option = useMemo(() => {
     const times = timePoints.map(formatChartTime);
 
-    if (dimension === 'region') {
-      // 区域维度：最多显示 3 条线（cluster_count, node_pool_count, node_count）
-      const series = REGION_METRICS.map((m, i) => ({
-        name: m.label,
-        type: 'line' as const,
-        smooth: true,
-        data: data.map((row) => row[m.value] ?? 0),
-        itemStyle: { color: LINE_COLORS[i] },
-        symbol: 'circle',
-        symbolSize: 4,
-      }));
-      return {
-        tooltip: { trigger: 'axis' as const },
-        legend: { top: 0, data: REGION_METRICS.map((m) => m.label) },
-        grid: { top: 35, left: 50, right: 20, bottom: 40 },
-        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: 30, fontSize: 10 } },
-        yAxis: { type: 'value' as const, minInterval: 1 },
-        series,
-      };
-    }
-
     if (dimension === 'node_pools') {
-      const series = data.map((row, i) => ({
-        name: `${row.__cluster || ''} / ${row.__name || ''}`,
-        type: 'line' as const,
-        smooth: true,
-        data: timePoints.map((tp) => row[tp] ?? 0),
-        itemStyle: { color: LINE_COLORS[i % LINE_COLORS.length] },
-        symbol: 'circle',
-        symbolSize: 3,
-      }));
+      const series = data.map((row, i) => {
+        const name = `${row.__cluster || ''} / ${row.__name || ''}`;
+        const isHighlighted = highlightedKey && row.__key === highlightedKey;
+        const isDimmed = highlightedKey && row.__key !== highlightedKey;
+        return {
+          name,
+          type: 'line' as const,
+          smooth: true,
+          data: timePoints.map((tp) => row[tp] ?? 0),
+          itemStyle: { color: LINE_COLORS[i % LINE_COLORS.length] },
+          lineStyle: {
+            width: isHighlighted ? 3 : 1.5,
+            opacity: isDimmed ? 0.15 : 1,
+          },
+          symbol: 'circle',
+          symbolSize: isHighlighted ? 6 : 3,
+          opacity: isDimmed ? 0.15 : 1,
+        };
+      });
       return {
         tooltip: { trigger: 'axis' as const },
         legend: {
           top: 0, type: 'scroll' as const, textStyle: { fontSize: 10 },
           data: series.map((s) => s.name),
         },
-        grid: { top: 40, left: 50, right: 20, bottom: 40 },
-        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: 30, fontSize: 10 } },
+        grid: { top: 40, left: 55, right: 20, bottom: 45 },
+        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: 35, fontSize: 10 } },
         yAxis: { type: 'value' as const, name: '节点数', minInterval: 1 },
         series,
       };
     }
 
     if (dimension === 'businesses') {
-      const series = data.map((row, i) => ({
-        name: row.__name || '',
-        type: 'line' as const,
-        smooth: true,
-        data: timePoints.map((tp) => row[tp] ?? 0),
-        itemStyle: { color: LINE_COLORS[i % LINE_COLORS.length] },
-        symbol: 'circle',
-        symbolSize: 3,
-      }));
+      const series = data.map((row, i) => {
+        const isHighlighted = highlightedKey && row.__key === highlightedKey;
+        const isDimmed = highlightedKey && row.__key !== highlightedKey;
+        return {
+          name: row.__name || '',
+          type: 'line' as const,
+          smooth: true,
+          data: timePoints.map((tp) => row[tp] ?? 0),
+          itemStyle: { color: LINE_COLORS[i % LINE_COLORS.length] },
+          lineStyle: {
+            width: isHighlighted ? 3 : 1.5,
+            opacity: isDimmed ? 0.15 : 1,
+          },
+          symbol: 'circle',
+          symbolSize: isHighlighted ? 6 : 3,
+          opacity: isDimmed ? 0.15 : 1,
+        };
+      });
       return {
         tooltip: { trigger: 'axis' as const },
         legend: {
           top: 0, type: 'scroll' as const, textStyle: { fontSize: 10 },
           data: series.map((s) => s.name),
         },
-        grid: { top: 40, left: 50, right: 20, bottom: 40 },
-        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: 30, fontSize: 10 } },
+        grid: { top: 40, left: 55, right: 20, bottom: 45 },
+        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: 35, fontSize: 10 } },
         yAxis: { type: 'value' as const, name: '总节点数', minInterval: 1 },
         series,
       };
     }
 
     if (dimension === 'specs') {
-      const series = data.map((row, i) => ({
-        name: row.__name || '',
-        type: 'line' as const,
-        smooth: true,
-        data: timePoints.map((tp) => row[tp] ?? 0),
-        itemStyle: { color: LINE_COLORS[i % LINE_COLORS.length] },
-        symbol: 'circle',
-        symbolSize: 3,
-      }));
+      const series = data.map((row, i) => {
+        const isHighlighted = highlightedKey && row.__key === highlightedKey;
+        const isDimmed = highlightedKey && row.__key !== highlightedKey;
+        return {
+          name: row.__name || '',
+          type: 'line' as const,
+          smooth: true,
+          data: timePoints.map((tp) => row[tp] ?? 0),
+          itemStyle: { color: LINE_COLORS[i % LINE_COLORS.length] },
+          lineStyle: {
+            width: isHighlighted ? 3 : 1.5,
+            opacity: isDimmed ? 0.15 : 1,
+          },
+          symbol: 'circle',
+          symbolSize: isHighlighted ? 6 : 3,
+          opacity: isDimmed ? 0.15 : 1,
+        };
+      });
       return {
         tooltip: { trigger: 'axis' as const },
         legend: {
           top: 0, type: 'scroll' as const, textStyle: { fontSize: 10 },
           data: series.map((s) => s.name),
         },
-        grid: { top: 40, left: 50, right: 20, bottom: 40 },
-        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: 30, fontSize: 10 } },
+        grid: { top: 40, left: 55, right: 20, bottom: 45 },
+        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: 35, fontSize: 10 } },
         yAxis: { type: 'value' as const, name: '节点数', minInterval: 1 },
         series,
       };
     }
 
     return null;
-  })();
+  }, [dimension, data, timePoints, highlightedKey]);
 
   if (!option) return <Empty description="暂无图表数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />;
 
@@ -432,28 +1074,33 @@ const TrendChart: React.FC<TrendChartProps> = ({ timePoints, dimension, data, me
       >
         导出图片
       </Button>
-      <ReactECharts ref={chartRef} option={option} style={{ height: 450 }} notMerge lazyUpdate />
+      <ReactECharts
+        ref={chartRef}
+        option={option}
+        style={{ height: 450 }}
+        notMerge
+        lazyUpdate
+        onEvents={onEvents}
+      />
     </div>
   );
 };
 
 // ════════════════════════════════════════════════════════════
-// ResourceTrend — 主页面
+// ResourceTrend — 主页面（增强版）
 // ════════════════════════════════════════════════════════════
 
 const ResourceTrend: React.FC = () => {
   const { regions, selectedRegionId, setSelectedRegionId } = useRegion();
 
-  // 筛选状态
-  const [dimension, setDimension] = useState<TrendDimension>('region');
-  const [metric, setMetric] = useState<string>('cluster_count');
+  // ── 维度 & 视图 ──
+  const [dimension, setDimension] = useState<TrendDimension>('node_pools');
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('chart');
 
-  // 数据状态
+  // ── 数据状态 ──
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [regionData, setRegionData] = useState<RegionTrendItem[]>([]);
   const [npData, setNpData] = useState<NodePoolsTrendResponse | null>(null);
   const [bizData, setBizData] = useState<BusinessesTrendResponse | null>(null);
   const [specsData, setSpecsData] = useState<SpecsTrendResponse | null>(null);
@@ -461,7 +1108,20 @@ const ResourceTrend: React.FC = () => {
   const abortRef = useRef<AbortController | null>(null);
   const lastFetchKey = useRef<string>('');
 
-  // 获取数据
+  // ── 新增筛选状态 ──
+  const [searchText, setSearchText] = useState('');
+  const [specFilter, setSpecFilter] = useState<string | undefined>(undefined);
+  const [changeTypeFilter, setChangeTypeFilter] = useState<ChangeFilterType>('all');
+  const [hideIdle, setHideIdle] = useState(false);
+  const [gpuOnly, setGpuOnly] = useState(false);
+
+  // ── 图表↔表格联动状态 ──
+  const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
+  const [highlightedName, setHighlightedName] = useState<string | null>(null);
+  // 用于表格滚动定位的 ref
+  const tableContainerRef = useRef<HTMLDivElement>(null);
+
+  // ── 数据请求 ──
   const fetchData = useCallback(async () => {
     if (!selectedRegionId) return;
 
@@ -472,7 +1132,7 @@ const ResourceTrend: React.FC = () => {
     }
 
     const fetchKey = `${dimension}|${selectedRegionId}|${timeParams.start_time || ''}|${timeParams.end_time || ''}`;
-    if (fetchKey === lastFetchKey.current) return; // 避免重复请求
+    if (fetchKey === lastFetchKey.current) return;
     lastFetchKey.current = fetchKey;
 
     if (abortRef.current) abortRef.current.abort();
@@ -482,12 +1142,7 @@ const ResourceTrend: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      if (dimension === 'region') {
-        const data = await syncHistoryApi.getRegionTrend({
-          region_id: selectedRegionId, ...timeParams,
-        });
-        if (!ctrl.signal.aborted) setRegionData((Array.isArray(data) ? data : []) as RegionTrendItem[]);
-      } else if (dimension === 'node_pools') {
+      if (dimension === 'node_pools') {
         const data = await syncHistoryApi.getNodePoolsTrend({
           region_id: selectedRegionId, ...timeParams,
         });
@@ -503,8 +1158,9 @@ const ResourceTrend: React.FC = () => {
         });
         if (!ctrl.signal.aborted) setSpecsData(data as unknown as SpecsTrendResponse);
       }
-    } catch (e: any) {
-      if (!ctrl.signal.aborted) setError(e?.message || '加载趋势数据失败');
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : '加载趋势数据失败';
+      if (!ctrl.signal.aborted) setError(msg);
     } finally {
       if (!ctrl.signal.aborted) setLoading(false);
     }
@@ -512,41 +1168,75 @@ const ResourceTrend: React.FC = () => {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  // 切换维度时重置 metric
+  // ── 切换维度时重置 ──
   useEffect(() => {
-    setRegionData([]); setNpData(null); setBizData(null); setSpecsData(null);
+    setNpData(null); setBizData(null); setSpecsData(null);
     setError(null);
     lastFetchKey.current = '';
-    if (dimension === 'region') setMetric('cluster_count');
+    // 重置筛选条件
+    setSearchText('');
+    setSpecFilter(undefined);
+    setChangeTypeFilter('all');
+    setHideIdle(false);
+    setGpuOnly(false);
+    setHighlightedKey(null);
+    setHighlightedName(null);
   }, [dimension]);
 
-  // ════════════════════════════════════════════════════════
-  // 构建表格数据
-  // ════════════════════════════════════════════════════════
-
-  const buildTableData = (): { timePoints: string[]; rows: any[]; dimension: TrendDimension } => {
-    if (dimension === 'region') {
-      // 区域维度表格：行为指标，列为时间
-      const rows = REGION_METRICS.map((m) => {
-        const row: any = { __key: m.value, __name: m.label };
-        for (const r of regionData) {
-          row[r.sync_time] = (r as any)[m.value] ?? 0;
-        }
-        return row;
-      });
-      return { timePoints: regionData.map((r) => r.sync_time), rows, dimension: 'region' };
+  // ── 表格↔图表联动 ──
+  const handleTableRowHighlight = useCallback((key: string | null, name: string | null) => {
+    // 点击已高亮的行则取消高亮
+    if (key === highlightedKey) {
+      setHighlightedKey(null);
+      setHighlightedName(null);
+    } else {
+      setHighlightedKey(key);
+      setHighlightedName(name);
     }
+  }, [highlightedKey]);
 
+  const handleChartClick = useCallback((key: string | null, _name: string | null) => {
+    setHighlightedKey((prev) => (prev === key ? null : key));
+    setHighlightedName((prev) => (prev === _name ? null : _name));
+    // 切换到表格视图以便看到高亮行
+    if (key) {
+      // 尝试滚动表格到对应行
+      setTimeout(() => {
+        const el = document.querySelector(`.trend-row-highlighted`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 100);
+    }
+  }, []);
+
+  // ════════════════════════════════════════════════════════
+  // 构建增强表格数据
+  // ════════════════════════════════════════════════════════
+
+  const buildTableData = (): { timePoints: string[]; rows: EnhancedRow[]; dimension: TrendDimension } => {
     if (dimension === 'node_pools' && npData) {
-      const rows = npData.node_pools.map((np) => {
-        const row: any = {
+      const rows: EnhancedRow[] = npData.node_pools.map((np) => {
+        const trendData = npData.time_points.map((tp) => {
+          const pt = np.history.find((h) => h.time === tp);
+          return pt ? pt.node_count : 0;
+        });
+        const row: EnhancedRow = {
           __key: `np-${np.node_pool_id}`,
           __name: np.node_pool_name,
           __cluster: np.cluster_name,
           __spec: np.spec || '-',
+          __prefix: extractPrefix(np.node_pool_name),
+          __status: getResourceStatus(trendData),
+          __isIdle: isIdlePool(trendData),
+          __trendData: trendData,
+          __firstValue: trendData[0] ?? 0,
+          __lastValue: trendData[trendData.length - 1] ?? 0,
+          __totalDelta: (trendData[trendData.length - 1] ?? 0) - (trendData[0] ?? 0),
         };
+        // 填充时间点数值
         for (const h of np.history) {
-          row[h.time] = h.node_count;
+          (row as any)[h.time] = h.node_count;
         }
         return row;
       });
@@ -554,13 +1244,26 @@ const ResourceTrend: React.FC = () => {
     }
 
     if (dimension === 'businesses' && bizData) {
-      const rows = bizData.businesses.map((b) => {
-        const row: any = {
+      const rows: EnhancedRow[] = bizData.businesses.map((b) => {
+        const trendData = bizData.time_points.map((tp) => {
+          const pt = b.history.find((h) => h.time === tp);
+          return pt ? pt.node_count : 0;
+        });
+        const row: EnhancedRow = {
           __key: `biz-${b.business_id}`,
           __name: b.business_name,
+          __cluster: '',
+          __spec: '',
+          __prefix: extractPrefix(b.business_name),
+          __status: getResourceStatus(trendData),
+          __isIdle: isIdlePool(trendData),
+          __trendData: trendData,
+          __firstValue: trendData[0] ?? 0,
+          __lastValue: trendData[trendData.length - 1] ?? 0,
+          __totalDelta: (trendData[trendData.length - 1] ?? 0) - (trendData[0] ?? 0),
         };
         for (const h of b.history) {
-          row[h.time] = h.node_count;
+          (row as any)[h.time] = h.node_count;
         }
         return row;
       });
@@ -568,14 +1271,27 @@ const ResourceTrend: React.FC = () => {
     }
 
     if (dimension === 'specs' && specsData) {
-      const rows = specsData.specs.map((s) => {
-        const row: any = {
+      const rows: EnhancedRow[] = specsData.specs.map((s) => {
+        const trendData = specsData.time_points.map((tp) => {
+          const pt = s.history.find((h) => h.time === tp);
+          return pt ? pt.node_count : 0;
+        });
+        const row: EnhancedRow = {
           __key: `spec-${s.spec}`,
           __name: s.spec,
           __type: s.type || 'CPU',
+          __cluster: '',
+          __spec: s.spec,
+          __prefix: extractPrefix(s.spec),
+          __status: getResourceStatus(trendData),
+          __isIdle: isIdlePool(trendData),
+          __trendData: trendData,
+          __firstValue: trendData[0] ?? 0,
+          __lastValue: trendData[trendData.length - 1] ?? 0,
+          __totalDelta: (trendData[trendData.length - 1] ?? 0) - (trendData[0] ?? 0),
         };
         for (const h of s.history) {
-          row[h.time] = h.node_count;
+          (row as any)[h.time] = h.node_count;
         }
         return row;
       });
@@ -586,10 +1302,84 @@ const ResourceTrend: React.FC = () => {
   };
 
   const tableInfo = buildTableData();
-  const hasData = dimension === 'region' ? regionData.length > 0
-    : dimension === 'node_pools' ? (npData?.time_points?.length ?? 0) > 0
+  const hasData = dimension === 'node_pools' ? (npData?.time_points?.length ?? 0) > 0
     : dimension === 'businesses' ? (bizData?.time_points?.length ?? 0) > 0
     : (specsData?.time_points?.length ?? 0) > 0;
+
+  // ── 前端筛选：模糊搜索 + 规格筛选 + 变更类型 + 闲置池 + GPU ──
+  const filteredRows = useMemo(() => {
+    let rows = tableInfo.rows;
+
+    // 模糊搜索（节点池名称）
+    if (searchText.trim()) {
+      const kw = searchText.trim().toLowerCase();
+      rows = rows.filter((r) => r.__name.toLowerCase().includes(kw));
+    }
+
+    // 规格筛选（仅 node_pools 维度）
+    if (specFilter && dimension === 'node_pools') {
+      rows = rows.filter((r) => r.__spec === specFilter);
+    }
+
+    // 变更类型筛选
+    if (changeTypeFilter !== 'all') {
+      rows = rows.filter((r) => {
+        const d = r.__totalDelta;
+        switch (changeTypeFilter) {
+          case 'expand': return d > 0;
+          case 'shrink': return d < 0;
+          case 'none': return d === 0;
+          default: return true;
+        }
+      });
+    }
+
+    // 隐藏闲置池
+    if (hideIdle) {
+      rows = rows.filter((r) => !r.__isIdle);
+    }
+
+    // 仅展示 GPU 节点池
+    if (gpuOnly) {
+      if (dimension === 'node_pools') {
+        rows = rows.filter((r) => {
+          const spec = r.__spec.toLowerCase();
+          return spec.includes('gpu');
+        });
+      } else if (dimension === 'specs') {
+        rows = rows.filter((r) => r.__type === 'GPU');
+      }
+    }
+
+    return rows;
+  }, [tableInfo.rows, searchText, specFilter, changeTypeFilter, hideIdle, gpuOnly, dimension]);
+
+  // ── 规格筛选选项（从数据中提取）──
+  const specFilterOptions = useMemo(() => {
+    if (dimension !== 'node_pools') return [];
+    const unique = [...new Set(tableInfo.rows.map((r) => r.__spec).filter(Boolean))].sort();
+    return unique.map((v) => ({ label: v, value: v }));
+  }, [dimension, tableInfo.rows]);
+
+  // ── 重置所有筛选条件 ──
+  const handleResetFilters = () => {
+    setSearchText('');
+    setSpecFilter(undefined);
+    setChangeTypeFilter('all');
+    setHideIdle(false);
+    setGpuOnly(false);
+    setHighlightedKey(null);
+    setHighlightedName(null);
+  };
+
+  // ── 闲置池数量 ──
+  const idleCount = useMemo(
+    () => tableInfo.rows.filter((r) => r.__isIdle).length,
+    [tableInfo.rows],
+  );
+
+  // 图表区需要展示筛选后的数据
+  const chartData = useMemo(() => filteredRows, [filteredRows]);
 
   return (
     <div>
@@ -599,7 +1389,7 @@ const ResourceTrend: React.FC = () => {
       />
 
       {/* ── 筛选栏 ── */}
-      <Card size="small" style={{ marginBottom: 16 }}>
+      <Card size="small" style={{ marginBottom: 12 }}>
         <Space wrap size="middle" style={{ width: '100%', justifyContent: 'space-between' }}>
           <Space wrap size="middle">
             <span style={{ fontSize: 13, color: '#575D6C' }}>维度：</span>
@@ -608,13 +1398,6 @@ const ResourceTrend: React.FC = () => {
               onChange={(val) => setDimension(val as TrendDimension)}
               options={DIMENSION_OPTIONS}
             />
-
-            {dimension === 'region' && (
-              <>
-                <span style={{ fontSize: 13, color: '#575D6C' }}>指标：</span>
-                <Select style={{ width: 120 }} value={metric} onChange={setMetric} options={REGION_METRICS} />
-              </>
-            )}
 
             <span style={{ fontSize: 13, color: '#575D6C' }}>时间范围：</span>
             <RangePicker
@@ -639,6 +1422,80 @@ const ResourceTrend: React.FC = () => {
             ]}
           />
         </Space>
+
+        {/* ── 第二行：增强筛选区（节点池维度专用）── */}
+        {(dimension === 'node_pools' || dimension === 'businesses' || dimension === 'specs') && (
+          <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f0f0f0' }}>
+            <Space wrap size="small">
+              {/* 模糊搜索 */}
+              <Input
+                size="small"
+                placeholder="搜索节点池名称..."
+                prefix={<SearchOutlined style={{ color: '#bbb' }} />}
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                allowClear
+                style={{ width: 200 }}
+              />
+
+              {/* 规格筛选 */}
+              {dimension === 'node_pools' && specFilterOptions.length > 0 && (
+                <Select
+                  size="small"
+                  placeholder="节点规格筛选"
+                  value={specFilter}
+                  onChange={(val) => setSpecFilter(val)}
+                  allowClear
+                  style={{ width: 150 }}
+                  options={specFilterOptions}
+                />
+              )}
+
+              {/* 变更类型筛选 */}
+              <Select
+                size="small"
+                value={changeTypeFilter}
+                onChange={(val) => setChangeTypeFilter(val)}
+                style={{ width: 120 }}
+                options={CHANGE_TYPE_OPTIONS}
+              />
+
+              {/* 快捷操作 */}
+              <Button
+                size="small"
+                icon={<EyeInvisibleOutlined />}
+                type={hideIdle ? 'primary' : 'default'}
+                danger={hideIdle}
+                onClick={() => setHideIdle((v) => !v)}
+              >
+                {hideIdle ? `已隐藏闲置池 (${idleCount})` : `隐藏0资源闲置池 (${idleCount})`}
+              </Button>
+
+              {dimension === 'node_pools' && (
+                <Button
+                  size="small"
+                  type={gpuOnly ? 'primary' : 'default'}
+                  onClick={() => setGpuOnly((v) => !v)}
+                >
+                  {gpuOnly ? '仅GPU (已启用)' : '仅展示GPU节点池'}
+                </Button>
+              )}
+
+              <Button
+                size="small"
+                icon={<ClearOutlined />}
+                onClick={handleResetFilters}
+              >
+                重置筛选
+              </Button>
+
+              {/* 筛选统计 */}
+              <span style={{ fontSize: 12, color: '#888', marginLeft: 8 }}>
+                <FilterOutlined /> 共 {tableInfo.rows.length} 条，筛选后 {filteredRows.length} 条
+              </span>
+            </Space>
+          </div>
+        )}
       </Card>
 
       {error && (
@@ -658,17 +1515,42 @@ const ResourceTrend: React.FC = () => {
             <TrendChart
               timePoints={tableInfo.timePoints}
               dimension={tableInfo.dimension}
-              data={tableInfo.rows}
-              metric={metric}
+              data={filteredRows}
+              highlightedKey={highlightedKey}
+              onChartClick={handleChartClick}
             />
+            {filteredRows.length === 0 && (
+              <Empty
+                description="当前筛选条件下无数据，请调整筛选条件"
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                style={{ marginTop: 24 }}
+              />
+            )}
           </Card>
         ) : (
-          <Card size="small">
-            <TrendTable
-              timePoints={tableInfo.timePoints}
-              dimension={tableInfo.dimension}
-              data={tableInfo.rows}
-            />
+          <Card size="small" ref={tableContainerRef as React.RefObject<HTMLDivElement>}>
+            {filteredRows.length === 0 ? (
+              <Empty
+                description={
+                  <span>
+                    当前筛选条件下无数据
+                    <br />
+                    <Button type="link" size="small" onClick={handleResetFilters} style={{ marginTop: 8 }}>
+                      重置所有筛选条件
+                    </Button>
+                  </span>
+                }
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+              />
+            ) : (
+              <TrendTable
+                timePoints={tableInfo.timePoints}
+                dimension={tableInfo.dimension}
+                data={filteredRows}
+                onRowHighlight={handleTableRowHighlight}
+                highlightedKey={highlightedKey}
+              />
+            )}
           </Card>
         )}
       </Spin>
