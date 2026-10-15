@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Table, Tag, Button, Modal, Space, Checkbox, message, Empty, Spin, Segmented, Card, Collapse, Switch } from 'antd';
-import { SettingOutlined, UnorderedListOutlined, ApartmentOutlined } from '@ant-design/icons';
+import { SettingOutlined, UnorderedListOutlined, ApartmentOutlined, DownOutlined, RightOutlined } from '@ant-design/icons';
 import { clusterApi } from '../../api/clusters';
 import { nodePoolApi } from '../../api/nodePools';
 import { businessApi } from '../../api/businesses';
@@ -12,6 +12,8 @@ import PageHeader from '../../components/PageHeader';
 import DefaultSpecSelect from '../../components/DefaultSpecSelect';
 import { Cluster, NodePool, Business, ClusterWithResources, SpecDetail, TagItem, BusinessViewResponse, BusinessViewGroup, BusinessViewSubProcessGroup, BusinessViewNodePool } from '../../types';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import { useResponsive } from '../../hooks/useResponsive';
+import { MobileCard, MobileCardList } from '../../components/MobileCardList';
 import type { ColumnsType } from 'antd/es/table';
 
 type ViewMode = 'physical' | 'business';
@@ -38,6 +40,7 @@ const ResourceTree: React.FC = () => {
 
   // 显示已删除资源开关
   const [showDeleted, setShowDeleted] = useState(false);
+  const isMobile = useResponsive().isMobile;
 
   // F: 会话保持 - 展开行状态
   const [expandedRowKeys, setExpandedRowKeys] = useState<React.Key[]>(() => {
@@ -105,6 +108,15 @@ const ResourceTree: React.FC = () => {
       return sp ? `${biz.name} / ${sp.name}` : biz.name;
     }
     return biz.name;
+  };
+
+  /** 切换集群展开（与表格的展开行共用同一份状态，保持会话记忆） */
+  const toggleClusterExpanded = (id: React.Key) => {
+    setExpandedRowKeys((prev) => {
+      const next = prev.includes(id) ? prev.filter((k) => k !== id) : [...prev, id];
+      try { sessionStorage.setItem(`resource-tree-expanded-${selectedRegionId}`, JSON.stringify(next)); } catch {}
+      return next;
+    });
   };
 
   const handleEditTags = (pool: NodePool) => {
@@ -290,35 +302,176 @@ const ResourceTree: React.FC = () => {
   const { columns: resizableClusterColumns, components } = useResizableColumns<Cluster>(clusterColumns, 'resource-cluster-table');
   const { components: poolComponents } = useResizableColumns<NodePool>([], 'resource-node-pool-table');
 
+  /** 节点池卡片 — 窄屏物理视图用 */
+  const renderPoolCards = (pools: NodePool[]) => (
+    <MobileCardList
+      dataSource={pools}
+      rowKey={(p) => p.id}
+      pageSize={false}
+      emptyText="该集群下暂无节点池"
+      renderCard={(pool) => {
+        const activeSpecs = (pool.specs || []).filter((s) => s.count > 0);
+        const currentValue = pool.custom_default_spec || pool.default_spec || pool.spec;
+        const poolSpecNames = new Set((pool.specs || []).map((s) => s.spec));
+        const isInvalid = !!currentValue && !poolSpecNames.has(currentValue);
+        const tagNames = parseTagsFromPool(pool).map((t) => getTagDisplayName(t));
+        return (
+          <MobileCard
+            title={(
+              <span style={pool.is_deleted ? { textDecoration: 'line-through', color: '#8A8E99' } : undefined}>
+                {pool.name}
+              </span>
+            )}
+            tags={(
+              <Space size={4}>
+                {pool.is_deleted && <Tag color="error" style={{ fontSize: 11 }}>已删除</Tag>}
+                <Checkbox
+                  checked={batchPoolIds.includes(pool.id)}
+                  onChange={(e) => {
+                    setBatchPoolIds((prev) => (e.target.checked ? [...prev, pool.id] : prev.filter((id) => id !== pool.id)));
+                  }}
+                >
+                  <span style={{ fontSize: 11 }}>批量</span>
+                </Checkbox>
+              </Space>
+            )}
+            fields={[
+              { label: '节点池ID', value: pool.node_pool_id, wide: true },
+              {
+                label: '规格',
+                wide: true,
+                value: activeSpecs.length > 0
+                  ? (
+                    <Space wrap size={[2, 2]}>
+                      {activeSpecs.map((s) => (
+                        <Tag key={s.spec} color={s.spec === pool.default_spec ? 'blue' : 'default'}>{s.spec} ({s.count})</Tag>
+                      ))}
+                    </Space>
+                  )
+                  : <Tag color="blue">{pool.spec}</Tag>,
+              },
+              {
+                label: '默认规格',
+                wide: true,
+                value: (
+                  <DefaultSpecSelect
+                    value={currentValue}
+                    onChange={(val) => handleDefaultSpecChange(pool.id, val || '')}
+                    isInvalid={isInvalid}
+                  />
+                ),
+              },
+              { label: '当前/期望', value: `${pool.current_count} / ${pool.desired_count}` },
+              {
+                label: '业务标签',
+                value: tagNames.length > 0 ? <CollapsedTags tags={tagNames} maxDisplay={3} /> : '-',
+              },
+            ]}
+            actions={(
+              <Button type="link" size="small" icon={<SettingOutlined />} onClick={() => handleEditTags(pool)}>
+                设置标签
+              </Button>
+            )}
+          />
+        );
+      }}
+    />
+  );
+
+  /** 集群卡片 — 窄屏物理视图用（展开后是节点池卡片） */
+  const renderClusterCards = () => (
+    <MobileCardList
+      dataSource={clusters}
+      rowKey={(c) => c.id}
+      pageSize={10}
+      emptyText="暂无集群数据"
+      renderCard={(cluster) => {
+        const pools = nodePoolsMap[cluster.id] || [];
+        const expanded = expandedRowKeys.includes(cluster.id);
+        return (
+          <MobileCard
+            title={(
+              <span style={cluster.is_deleted ? { textDecoration: 'line-through', color: '#8A8E99' } : undefined}>
+                {cluster.name}
+              </span>
+            )}
+            tags={cluster.is_deleted
+              ? <Tag color="error">已删除</Tag>
+              : <Tag color={cluster.status === 'Available' ? 'green' : 'orange'}>{cluster.status}</Tag>}
+            fields={[
+              { label: '集群ID', value: cluster.cluster_id, wide: true },
+              { label: '创建时间', value: cluster.created_at ? new Date(cluster.created_at).toLocaleString() : '-', wide: true },
+              { label: '节点池', value: `${pools.length} 个` },
+            ]}
+            actions={(
+              <Button
+                type="link"
+                size="small"
+                icon={expanded ? <DownOutlined /> : <RightOutlined />}
+                onClick={() => toggleClusterExpanded(cluster.id)}
+              >
+                {expanded ? '收起节点池' : '查看节点池'}
+              </Button>
+            )}
+          >
+            {expanded && <div className="mobile-card-detail">{renderPoolCards(pools)}</div>}
+          </MobileCard>
+        );
+      }}
+    />
+  );
+
+  /** 业务视图里的节点池卡片（业务级 / 子流程级共用） */
+  const renderBizPoolCards = (pools: BusinessViewNodePool[], emptyText = '暂无节点池') => (
+    <MobileCardList
+      dataSource={pools}
+      rowKey={(p) => p.node_pool_id}
+      pageSize={false}
+      emptyText={emptyText}
+      renderCard={(p) => (
+        <MobileCard
+          title={p.node_pool_name}
+          subtitle={`${p.region_name} / ${p.cluster_name}`}
+          fields={[
+            { label: '规格', value: <Tag color="blue">{p.default_spec}</Tag> },
+            { label: '节点数', value: p.current_count },
+          ]}
+        />
+      )}
+    />
+  );
+
   // === 渲染物理视图 ===
   const renderPhysicalView = () => (
     <Spin spinning={loading}>
-      <Table
-        rowKey="id"
-        columns={resizableClusterColumns}
-        components={components}
-        dataSource={clusters}
-        scroll={{ x: 'max-content' }}
-        expandable={{
-          expandedRowKeys,
-          onExpandedRowsChange: (keys) => {
-            const keyArr = [...keys];
-            setExpandedRowKeys(keyArr);
-            try { sessionStorage.setItem(`resource-tree-expanded-${selectedRegionId}`, JSON.stringify(keyArr)); } catch {}
-          },
-          expandedRowRender: (cluster) => (
-            <Table
-              rowKey="id"
-              columns={poolColumns(cluster.id)}
-              components={poolComponents}
-              dataSource={nodePoolsMap[cluster.id] || []}
-              pagination={false}
-              size="small"
-              scroll={{ x: 'max-content' }}
-            />
-          ),
-        }}
-      />
+      {isMobile ? renderClusterCards() : (
+        <Table
+          rowKey="id"
+          columns={resizableClusterColumns}
+          components={components}
+          dataSource={clusters}
+          scroll={{ x: 'max-content' }}
+          expandable={{
+            expandedRowKeys,
+            onExpandedRowsChange: (keys) => {
+              const keyArr = [...keys];
+              setExpandedRowKeys(keyArr);
+              try { sessionStorage.setItem(`resource-tree-expanded-${selectedRegionId}`, JSON.stringify(keyArr)); } catch {}
+            },
+            expandedRowRender: (cluster) => (
+              <Table
+                rowKey="id"
+                columns={poolColumns(cluster.id)}
+                components={poolComponents}
+                dataSource={nodePoolsMap[cluster.id] || []}
+                pagination={false}
+                size="small"
+                scroll={{ x: 'max-content' }}
+              />
+            ),
+          }}
+        />
+      )}
     </Spin>
   );
 
@@ -337,47 +490,85 @@ const ResourceTree: React.FC = () => {
           <>
             {business_groups.length > 0 && (
               <Card size="small" title={`已关联业务（${business_groups.length}）`} style={{ marginBottom: 12 }}>
-                <Table
-                  rowKey="business_id"
-                  columns={bizGroupColumns}
-                  dataSource={business_groups}
-                  pagination={false}
-                  size="small"
-                  expandable={{
-                    expandedRowRender: (biz) => (
-                      <div style={{ paddingLeft: 24 }}>
-                        {/* 业务级标签节点池 */}
-                        {biz.node_pools && biz.node_pools.length > 0 && (
-                          <div style={{ marginBottom: 8 }}>
-                            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#575D6C' }}>业务级标签</div>
-                            <Table
-                              rowKey="node_pool_id"
-                              columns={bizViewPoolColumns}
-                              dataSource={biz.node_pools}
-                              pagination={false}
-                              size="small"
-                            />
-                          </div>
-                        )}
-                        {/* 子流程级标签节点池 */}
-                        {biz.sub_processes && biz.sub_processes.length > 0 && biz.sub_processes.map((sp) => (
-                          <div key={sp.sub_process_id} style={{ marginBottom: 8 }}>
-                            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#5E7CE0' }}>
-                              子流程：{sp.sub_process_name}
+                {isMobile ? (
+                  <MobileCardList
+                    dataSource={business_groups}
+                    rowKey={(b) => b.business_id}
+                    pageSize={10}
+                    emptyText="暂无已关联业务的节点池"
+                    renderCard={(biz) => {
+                      const spPoolCount = (biz.sub_processes || []).reduce((s, sp) => s + sp.node_pools.length, 0);
+                      const bizNodes = (biz.node_pools || []).reduce((s, p) => s + p.current_count, 0);
+                      const spNodes = (biz.sub_processes || []).reduce((s, sp) => s + sp.node_pools.reduce((ss, p) => ss + p.current_count, 0), 0);
+                      return (
+                        <MobileCard
+                          title={biz.business_name}
+                          fields={[
+                            { label: '节点池数', value: (biz.node_pools?.length || 0) + spPoolCount },
+                            { label: '总节点数', value: bizNodes + spNodes },
+                          ]}
+                        >
+                          {biz.node_pools && biz.node_pools.length > 0 && (
+                            <div className="mobile-card-detail">
+                              <div className="mobile-detail-title">业务级标签</div>
+                              {renderBizPoolCards(biz.node_pools)}
                             </div>
-                            <Table
-                              rowKey="node_pool_id"
-                              columns={bizViewPoolColumns}
-                              dataSource={sp.node_pools}
-                              pagination={false}
-                              size="small"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    ),
-                  }}
-                />
+                          )}
+                          {biz.sub_processes && biz.sub_processes.length > 0 && biz.sub_processes.map((sp) => (
+                            <div key={sp.sub_process_id} className="mobile-card-detail">
+                              <div className="mobile-detail-title" style={{ color: '#5E7CE0' }}>子流程：{sp.sub_process_name}</div>
+                              {renderBizPoolCards(sp.node_pools)}
+                            </div>
+                          ))}
+                        </MobileCard>
+                      );
+                    }}
+                  />
+                ) : (
+                  <Table
+                    rowKey="business_id"
+                    columns={bizGroupColumns}
+                    dataSource={business_groups}
+                    pagination={false}
+                    size="small"
+                    expandable={{
+                      expandedRowRender: (biz) => (
+                        <div style={{ paddingLeft: 24 }}>
+                          {/* 业务级标签节点池 */}
+                          {biz.node_pools && biz.node_pools.length > 0 && (
+                            <div style={{ marginBottom: 8 }}>
+                              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#575D6C' }}>业务级标签</div>
+                              <Table
+                                rowKey="node_pool_id"
+                                columns={bizViewPoolColumns}
+                                dataSource={biz.node_pools}
+                                pagination={false}
+                                size="small"
+                                scroll={{ x: 'max-content' }}
+                              />
+                            </div>
+                          )}
+                          {/* 子流程级标签节点池 */}
+                          {biz.sub_processes && biz.sub_processes.length > 0 && biz.sub_processes.map((sp) => (
+                            <div key={sp.sub_process_id} style={{ marginBottom: 8 }}>
+                              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#5E7CE0' }}>
+                                子流程：{sp.sub_process_name}
+                              </div>
+                              <Table
+                                rowKey="node_pool_id"
+                                columns={bizViewPoolColumns}
+                                dataSource={sp.node_pools}
+                                pagination={false}
+                                size="small"
+                                scroll={{ x: 'max-content' }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      ),
+                    }}
+                  />
+                )}
               </Card>
             )}
 
@@ -388,13 +579,16 @@ const ResourceTree: React.FC = () => {
                 items={[{
                   key: 'untagged',
                   label: <span style={{ color: '#E37D29' }}>未打标签节点池（{untagged_node_pools.length}）</span>,
-                  children: (
+                  children: isMobile ? (
+                    renderBizPoolCards(untagged_node_pools, '暂无未打标签节点池')
+                  ) : (
                     <Table
                       rowKey="node_pool_id"
                       columns={untaggedColumns}
                       dataSource={untagged_node_pools}
                       pagination={false}
                       size="small"
+                      scroll={{ x: 'max-content' }}
                     />
                   ),
                 }]}

@@ -10,6 +10,7 @@ import SatisfactionRate from '../../components/SatisfactionRate';
 import { gapApi } from '../../api/gap';
 import { dashboardApi } from '../../api/dashboard';
 import { BusinessGapResult, GapTrendPoint } from '../../types';
+import { useResponsive } from '../../hooks/useResponsive';
 import dayjs from 'dayjs';
 
 const SOURCE_OPTIONS = [
@@ -20,6 +21,7 @@ const SOURCE_OPTIONS = [
 
 const GapAnalysis: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const isMobile = useResponsive().isMobile;
   const [dimension, setDimension] = useState<'business' | 'sub_process'>(() => {
     return searchParams.get('granularity') === 'sub_process' ? 'sub_process' : 'business';
   });
@@ -183,9 +185,9 @@ const GapAnalysis: React.FC = () => {
         title="资源Gap分析"
         description="分析业务资源缺口，支持当前缺口、供应后缺口及对比视图"
       />
-      <div style={{ display: 'flex', height: 'calc(100vh - 200px)', gap: 0 }}>
-        {/* 左侧筛选区 */}
-        <div style={{ width: 240, flexShrink: 0, borderRight: '1px solid #DFE1E6', paddingRight: 16, overflow: 'auto' }}>
+      <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', height: isMobile ? 'auto' : 'calc(100vh - 200px)', gap: 0 }}>
+        {/* 左侧筛选区 — 窄屏改为顶部整行 */}
+        <div style={{ width: isMobile ? '100%' : 240, flexShrink: 0, borderRight: isMobile ? 'none' : '1px solid #DFE1E6', paddingRight: isMobile ? 0 : 16, overflow: 'auto' }}>
           <Card size="small" title="筛选条件" style={{ marginBottom: 12 }}>
             <Space direction="vertical" style={{ width: '100%' }} size="middle">
               <div>
@@ -239,7 +241,7 @@ const GapAnalysis: React.FC = () => {
         </div>
 
         {/* 右侧主数据区 */}
-        <div style={{ flex: 1, overflow: 'auto', paddingLeft: 16 }}>
+        <div style={{ flex: 1, minWidth: 0, overflow: 'auto', paddingLeft: isMobile ? 0 : 16 }}>
           {scenario === 'compare' ? (
             <Card size="small" title="对比视图 — 当前 vs 含供应">
               <Spin spinning={compareLoading}>

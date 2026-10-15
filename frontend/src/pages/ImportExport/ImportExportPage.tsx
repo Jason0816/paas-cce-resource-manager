@@ -222,7 +222,7 @@ const ImportExportPage: React.FC = () => {
         description="导出数据至 Excel/JSON/CSV 格式，或从文件导入数据"
       />
       <Row gutter={16}>
-        <Col span={12}>
+        <Col xs={24} md={12}>
           <Card title="数据导出">
             <Space direction="vertical" style={{ width: '100%' }} size="middle">
               <div>
@@ -246,7 +246,7 @@ const ImportExportPage: React.FC = () => {
             </Space>
           </Card>
         </Col>
-        <Col span={12}>
+        <Col xs={24} md={12}>
           <Card title="数据导入">
             <Space direction="vertical" style={{ width: '100%' }} size="middle">
               <Upload beforeUpload={handleFileUpload} showUploadList={!!importFile} maxCount={1} accept=".json,.csv,.xlsx">
@@ -333,22 +333,22 @@ const ImportExportPage: React.FC = () => {
       {diffData && (
         <Card title="差异对比结果" style={{ marginTop: 16 }}>
           <Row gutter={12} style={{ marginBottom: 16 }}>
-            <Col span={6}>
+            <Col xs={12} sm={6}>
               <Card size="small" style={{ borderColor: '#3AC295' }}>
                 <Statistic title="新增" value={diffData.new_count} valueStyle={{ color: '#3AC295', fontSize: 24 }} />
               </Card>
             </Col>
-            <Col span={6}>
+            <Col xs={12} sm={6}>
               <Card size="small" style={{ borderColor: '#E37D29' }}>
                 <Statistic title="变更" value={diffData.changed_count} valueStyle={{ color: '#E37D29', fontSize: 24 }} />
               </Card>
             </Col>
-            <Col span={6}>
+            <Col xs={12} sm={6}>
               <Card size="small" style={{ borderColor: '#5E7CE0' }}>
                 <Statistic title="无变化" value={diffData.unchanged_count} valueStyle={{ color: '#5E7CE0', fontSize: 24 }} />
               </Card>
             </Col>
-            <Col span={6}>
+            <Col xs={12} sm={6}>
               <Card size="small">
                 <Statistic title="总计" value={diffData.total} valueStyle={{ fontSize: 24 }} />
               </Card>

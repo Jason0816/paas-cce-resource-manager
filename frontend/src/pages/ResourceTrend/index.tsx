@@ -25,6 +25,9 @@ import ReactECharts from 'echarts-for-react';
 import { syncHistoryApi } from '../../api/syncHistory';
 import PageHeader from '../../components/PageHeader';
 import { useRegion } from '../../contexts/RegionContext';
+import { useResponsive } from '../../hooks/useResponsive';
+import { trendAxisTooltip } from '../../utils/chartTooltip';
+import { MobileCard, MobileCardList } from '../../components/MobileCardList';
 import type {
   TrendDimension, ViewMode,
   NodePoolsTrendResponse, BusinessesTrendResponse,
@@ -69,6 +72,10 @@ interface EnhancedRow {
   __spec: string;
   /** 规格类型（NPU/GPU/CPU，仅 specs 维度使用） */
   __type?: string;
+  /** 单台节点卡数（仅 specs 维度的 GPU/NPU 规格有值）；总卡数 = 节点数 × 该值 */
+  __cardCount?: number;
+  /** 卡型号（仅 specs 维度的 GPU/NPU 规格有值） */
+  __cardModel?: string;
   /** 从节点池名称提取的前缀 */
   __prefix: string;
   /** 资源状态：idle=全周期恒为0，running=有过非零值 */
@@ -191,6 +198,27 @@ const getTrendColor = (delta: number, maxAbsDelta: number): string => {
   return delta > 0 ? TREND_GREEN_SCALE[idx] : TREND_RED_SCALE[idx];
 };
 
+/** 是否为「带卡数」的资源行：GPU/NPU 规格且规格库里填了单台卡数 */
+const isCardResource = (row: EnhancedRow): boolean =>
+  (row.__type === 'GPU' || row.__type === 'NPU') && typeof row.__cardCount === 'number' && row.__cardCount > 0;
+
+/** 总卡数 = 节点数 × 单台卡数；非 GPU/NPU 或没填卡数时返回 null */
+const totalCards = (row: EnhancedRow, nodeCount: number): number | null =>
+  isCardResource(row) ? nodeCount * (row.__cardCount as number) : null;
+
+/** 节点数 + 总卡数副行；卡片里用 <br/> 换行（外层是 span，不能塞 div） */
+const renderNodesWithCards = (row: EnhancedRow, nodeCount: number): React.ReactNode => {
+  const cards = totalCards(row, nodeCount);
+  if (cards === null) return nodeCount;
+  return (
+    <>
+      {nodeCount}
+      <br />
+      <span style={{ fontSize: 10, color: '#8A8E99' }}>{cards} 卡</span>
+    </>
+  );
+};
+
 /** 计算全量变更记录（相邻时间点的变化） */
 const computeChangeRecords = (row: EnhancedRow, timePoints: string[]): ChangeRecord[] => {
   const records: ChangeRecord[] = [];
@@ -278,6 +306,17 @@ const TrendTable: React.FC<TrendTableProps> = ({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(30);
   useEffect(() => { setPage(1); }, [data]);
+
+  const isMobile = useResponsive().isMobile;
+  // 窄屏卡片各自展开时序，展开状态记在行 key 上
+  const [expandedMobileKeys, setExpandedMobileKeys] = useState<Set<string>>(new Set());
+  const toggleMobileExpand = (key: string) => {
+    setExpandedMobileKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  };
 
   // ── 明细列显隐 ──
   const [showDetailColumns, setShowDetailColumns] = useState(false);
@@ -423,10 +462,13 @@ const TrendTable: React.FC<TrendTableProps> = ({
     if (!timePoints.length || !pageData.length) return;
 
     const visibleTimeCols = showDetailColumns ? timePoints : [];
+    // 规格维度：GPU/NPU 规格额外导出卡信息
+    const withCards = dimension === 'specs';
     const headers = [
       ...(dimension === 'node_pools' ? ['集群', '节点池', '节点规格'] : ['名称']),
       ...(dimension === 'node_pools' ? ['分组'] : []),
       '首值', '末值', '变化量',
+      ...(withCards ? ['卡/台', '总卡数(首值)', '总卡数(末值)'] : []),
       ...visibleTimeCols.map(formatTableTime),
     ];
     const rows = pageData.map((row) => {
@@ -438,6 +480,9 @@ const TrendTable: React.FC<TrendTableProps> = ({
         row.__firstValue,
         row.__lastValue,
         row.__totalDelta,
+        ...(withCards
+          ? [row.__cardCount ?? '', totalCards(row, row.__firstValue) ?? '', totalCards(row, row.__lastValue) ?? '']
+          : []),
       ];
       const timeVals = visibleTimeCols.map((tp) => row[tp] ?? 0);
       return [...base, ...extra, ...timeVals];
@@ -578,6 +623,20 @@ const TrendTable: React.FC<TrendTableProps> = ({
           filterSearch: true,
           sorter: true as const,
         },
+        {
+          // 只有 GPU/NPU 规格在规格管理里填了单台卡数，CPU 规格显示 -
+          title: '卡/台', dataIndex: '__cardCount', key: '__cardCount', width: 70,
+          align: 'center' as const,
+          render: (_: unknown, row: EnhancedRow) => (
+            isCardResource(row)
+              ? (
+                <Tooltip title={row.__cardModel ? `卡型号：${row.__cardModel}` : undefined}>
+                  <span style={{ cursor: 'default' }}>{row.__cardCount}</span>
+                </Tooltip>
+              )
+              : <span style={{ color: '#ccc' }}>-</span>
+          ),
+        },
       ];
     }
     return [{
@@ -603,6 +662,9 @@ const TrendTable: React.FC<TrendTableProps> = ({
             <div>节点池: <b>{record.__name}</b></div>
             <div>起始值: {record.__firstValue} → 最终值: {record.__lastValue}</div>
             <div>总变化: {record.__totalDelta >= 0 ? '+' : ''}{record.__totalDelta}</div>
+            {isCardResource(record) && (
+              <div>总卡数: {record.__firstValue * (record.__cardCount as number)} → {record.__lastValue * (record.__cardCount as number)}</div>
+            )}
             <div style={{ marginTop: 4, color: '#888' }}>
               {record.__trendData.length} 个时间点
             </div>
@@ -741,12 +803,15 @@ const TrendTable: React.FC<TrendTableProps> = ({
         </span>
       );
 
+      const cards = totalCards(record, v);
       return (
         <Tooltip
           title={
             <div style={{ fontSize: 12 }}>
               <div>时间: <b>{formatFullTime(tp)}</b></div>
               <div>资源数量: <b>{v}</b></div>
+              {/* GPU/NPU 规格额外给出该时间点的总卡数（节点数 × 单台卡数） */}
+              {cards !== null && <div>总卡数: <b>{cards}</b></div>}
               {tpIndex > 0 && (
                 <div>
                   相邻差值: {delta > 0 ? '+' : ''}{delta}
@@ -772,11 +837,17 @@ const TrendTable: React.FC<TrendTableProps> = ({
     width: 80,
     align: 'center' as const,
     sorter: true as const,
-    render: (_: unknown, row: EnhancedRow) => (
-      <Tooltip title={`${formatFullTime(timePoints[0])} 时的资源数量`}>
-        <span style={{ cursor: 'default' }}>{row.__firstValue}</span>
-      </Tooltip>
-    ),
+    render: (_: unknown, row: EnhancedRow) => {
+      const cards = totalCards(row, row.__firstValue);
+      return (
+        <Tooltip title={`${formatFullTime(timePoints[0])} 时的资源数量${cards !== null ? `，共 ${cards} 张卡` : ''}`}>
+          <span style={{ cursor: 'default' }}>
+            {row.__firstValue}
+            {cards !== null && <div style={{ fontSize: 10, color: '#8A8E99', lineHeight: 1.3 }}>{cards} 卡</div>}
+          </span>
+        </Tooltip>
+      );
+    },
   }];
 
   // ── 末值列（折叠模式下可见，作为摘要）──
@@ -786,11 +857,17 @@ const TrendTable: React.FC<TrendTableProps> = ({
     width: 80,
     align: 'center' as const,
     sorter: true as const,
-    render: (_: unknown, row: EnhancedRow) => (
-      <Tooltip title={`${formatFullTime(timePoints[timePoints.length - 1])} 时的资源数量`}>
-        <span style={{ cursor: 'default' }}>{row.__lastValue}</span>
-      </Tooltip>
-    ),
+    render: (_: unknown, row: EnhancedRow) => {
+      const cards = totalCards(row, row.__lastValue);
+      return (
+        <Tooltip title={`${formatFullTime(timePoints[timePoints.length - 1])} 时的资源数量${cards !== null ? `，共 ${cards} 张卡` : ''}`}>
+          <span style={{ cursor: 'default' }}>
+            {row.__lastValue}
+            {cards !== null && <div style={{ fontSize: 10, color: '#8A8E99', lineHeight: 1.3 }}>{cards} 卡</div>}
+          </span>
+        </Tooltip>
+      );
+    },
   }];
 
   // ── 组装全部列 ──
@@ -802,6 +879,126 @@ const TrendTable: React.FC<TrendTableProps> = ({
     ...visibleTimeCols,
     ...trendSummaryCol,
   ];
+
+  // ── 窄屏：动态时间列在手机上没法横向看，改为每行一张卡片，
+  //    时序数据竖向罗列（点开可见全部时间点及其相邻变化量）──
+  const renderTrendCards = () => (
+    <MobileCardList
+      dataSource={displayData}
+      rowKey={(r) => r.__key}
+      pageSize={pageSize}
+      current={page}
+      onPageChange={setPage}
+      emptyText="当前筛选条件下无数据"
+      renderCard={(row) => {
+        const expanded = expandedMobileKeys.has(row.__key);
+        const deltaColor = row.__totalDelta > 0 ? '#3AC295' : row.__totalDelta < 0 ? '#DE504E' : '#575D6C';
+        return (
+          <MobileCard
+            title={row.__name}
+            subtitle={row.__cluster ? `${row.__cluster}${row.__spec ? ` / ${row.__spec}` : ''}` : row.__spec}
+            highlighted={!!highlightedKey && highlightedKey === row.__key}
+            tags={(
+              <>
+                {row.__type && <Tag color="purple">{row.__type}</Tag>}
+                {row.__isIdle && <Tag style={{ color: '#8A8E99' }}>闲置</Tag>}
+              </>
+            )}
+            fields={[
+              { label: '起始值', value: renderNodesWithCards(row, row.__firstValue) },
+              { label: '最终值', value: renderNodesWithCards(row, row.__lastValue) },
+              // GPU/NPU 规格额外给出卡信息
+              ...(isCardResource(row)
+                ? [
+                  { label: '卡/台', value: row.__cardModel ? `${row.__cardCount}（${row.__cardModel}）` : String(row.__cardCount) },
+                  {
+                    label: '总卡数',
+                    value: `${row.__firstValue * (row.__cardCount as number)} → ${row.__lastValue * (row.__cardCount as number)}`,
+                  },
+                ]
+                : []),
+              {
+                label: '变化量',
+                wide: true,
+                value: (
+                  <span style={{ color: deltaColor, fontWeight: 600 }}>
+                    {row.__totalDelta > 0 ? '+' : ''}{row.__totalDelta}
+                  </span>
+                ),
+              },
+            ]}
+            onClick={() => onRowHighlight?.(row.__key, row.__name)}
+            actions={(
+              <Button type="link" size="small" onClick={() => toggleMobileExpand(row.__key)}>
+                {expanded ? '收起时序' : `展开时序 (${timePoints.length} 个时间点)`}
+              </Button>
+            )}
+          >
+            <div className="mobile-trend-spark">
+              <Sparkline data={row.__trendData} width={150} height={30} />
+            </div>
+            {expanded && (
+              <div className="mobile-card-detail">
+                <div className="mobile-kv-list">
+                  {timePoints.map((tp, i) => {
+                    const v = (row[tp] as number) ?? 0;
+                    const prevVal = i > 0 ? ((row[timePoints[i - 1]] as number) ?? 0) : v;
+                    const d = i > 0 ? v - prevVal : 0;
+                    const cards = totalCards(row, v);
+                    return (
+                      <div key={tp} className="mobile-kv-row">
+                        <span>{formatTableTime(tp)}</span>
+                        <span className="kv-spacer" />
+                        <span style={{ fontWeight: 600, color: '#252B3A' }}>{v}</span>
+                        {cards !== null && (
+                          <span style={{ color: '#8A8E99', fontSize: 11 }}>{cards} 卡</span>
+                        )}
+                        {i > 0 && d !== 0 && (
+                          <span style={{ color: d > 0 ? '#3AC295' : '#DE504E', fontSize: 11, fontWeight: 600 }}>
+                            {d > 0 ? '↑+': '↓'}{d}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </MobileCard>
+        );
+      }}
+    />
+  );
+
+  if (isMobile) {
+    return (
+      <>
+        {/* ── 工具栏：分组维度 + 导出 ── */}
+        <div style={{ marginBottom: 8, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          {dimension === 'node_pools' && (
+            <Space size="small" wrap>
+              <span style={{ fontSize: 12, color: '#888' }}>分组：</span>
+              <Radio.Group
+                size="small"
+                value={groupDimension}
+                onChange={(e) => setGroupDimension(e.target.value)}
+                optionType="button"
+                buttonStyle="solid"
+              >
+                {GROUP_DIMENSION_OPTIONS.map((opt) => (
+                  <Radio.Button key={opt.value} value={opt.value}>{opt.label}</Radio.Button>
+                ))}
+              </Radio.Group>
+            </Space>
+          )}
+          <Button size="small" icon={<DownloadOutlined />} onClick={handleExportCSV} style={{ marginLeft: 'auto' }}>
+            导出 CSV
+          </Button>
+        </div>
+        {renderTrendCards()}
+      </>
+    );
+  }
 
   return (
     <>
@@ -930,6 +1127,26 @@ const TrendChart: React.FC<TrendChartProps> = ({
   highlightedKey, onChartClick,
 }) => {
   const chartRef = useRef<any>(null);
+  const isMobile = useResponsive().isMobile;
+  // 窄屏：图例与时间轴都要留位置，绘图区左右留白收窄、底部加大
+  const chartHeight = isMobile ? 320 : 450;
+  const chartGrid = isMobile
+    ? { top: 34, left: 34, right: 8, bottom: 68 }
+    : { top: 40, left: 55, right: 20, bottom: 45 };
+
+  // 规格维度：GPU/NPU 规格在 tooltip 里额外补一行总卡数（该时间点节点数 × 单台卡数）
+  const tooltipSecondary = useMemo(() => {
+    if (dimension !== 'specs') return undefined;
+    const byName: Record<string, number> = {};
+    for (const row of data) {
+      if (isCardResource(row)) byName[row.__name || ''] = row.__cardCount as number;
+    }
+    if (Object.keys(byName).length === 0) return undefined;
+    return (seriesName: string, value: number) => {
+      const perNode = byName[seriesName];
+      return perNode ? `${value * perNode} 卡` : null;
+    };
+  }, [dimension, data]);
 
   /** 下载图表为 PNG */
   const handleDownload = () => {
@@ -959,7 +1176,7 @@ const TrendChart: React.FC<TrendChartProps> = ({
         }
       }
     },
-  }), [data, dimension, onChartClick]);
+  }), [data, dimension, onChartClick, chartGrid, tooltipSecondary]);
 
   const option = useMemo(() => {
     const times = timePoints.map(formatChartTime);
@@ -985,13 +1202,13 @@ const TrendChart: React.FC<TrendChartProps> = ({
         };
       });
       return {
-        tooltip: { trigger: 'axis' as const },
+        tooltip: trendAxisTooltip(!!isMobile, ' 节点', tooltipSecondary),
         legend: {
           top: 0, type: 'scroll' as const, textStyle: { fontSize: 10 },
           data: series.map((s) => s.name),
         },
-        grid: { top: 40, left: 55, right: 20, bottom: 45 },
-        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: 35, fontSize: 10 } },
+        grid: chartGrid,
+        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: isMobile ? 60 : 35, fontSize: 10 } },
         yAxis: { type: 'value' as const, name: '节点数', minInterval: 1 },
         series,
       };
@@ -1017,13 +1234,13 @@ const TrendChart: React.FC<TrendChartProps> = ({
         };
       });
       return {
-        tooltip: { trigger: 'axis' as const },
+        tooltip: trendAxisTooltip(!!isMobile, ' 节点', tooltipSecondary),
         legend: {
           top: 0, type: 'scroll' as const, textStyle: { fontSize: 10 },
           data: series.map((s) => s.name),
         },
-        grid: { top: 40, left: 55, right: 20, bottom: 45 },
-        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: 35, fontSize: 10 } },
+        grid: chartGrid,
+        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: isMobile ? 60 : 35, fontSize: 10 } },
         yAxis: { type: 'value' as const, name: '总节点数', minInterval: 1 },
         series,
       };
@@ -1049,13 +1266,13 @@ const TrendChart: React.FC<TrendChartProps> = ({
         };
       });
       return {
-        tooltip: { trigger: 'axis' as const },
+        tooltip: trendAxisTooltip(!!isMobile, ' 节点', tooltipSecondary),
         legend: {
           top: 0, type: 'scroll' as const, textStyle: { fontSize: 10 },
           data: series.map((s) => s.name),
         },
-        grid: { top: 40, left: 55, right: 20, bottom: 45 },
-        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: 35, fontSize: 10 } },
+        grid: chartGrid,
+        xAxis: { type: 'category' as const, data: times, axisLabel: { rotate: isMobile ? 60 : 35, fontSize: 10 } },
         yAxis: { type: 'value' as const, name: '节点数', minInterval: 1 },
         series,
       };
@@ -1077,7 +1294,7 @@ const TrendChart: React.FC<TrendChartProps> = ({
       <ReactECharts
         ref={chartRef}
         option={option}
-        style={{ height: 450 }}
+        style={{ height: chartHeight }}
         notMerge
         lazyUpdate
         onEvents={onEvents}
@@ -1114,6 +1331,10 @@ const ResourceTrend: React.FC = () => {
   const [changeTypeFilter, setChangeTypeFilter] = useState<ChangeFilterType>('all');
   const [hideIdle, setHideIdle] = useState(false);
   const [gpuOnly, setGpuOnly] = useState(false);
+  /** 规格维度专用：按规格类型筛选（CPU / GPU / NPU） */
+  const [specTypeFilter, setSpecTypeFilter] = useState<string>('all');
+  /** 业务维度专用：按业务筛选 */
+  const [businessFilter, setBusinessFilter] = useState<string>('all');
 
   // ── 图表↔表格联动状态 ──
   const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
@@ -1280,6 +1501,9 @@ const ResourceTrend: React.FC = () => {
           __key: `spec-${s.spec}`,
           __name: s.spec,
           __type: s.type || 'CPU',
+          // 规格库里没登记过的规格取不到卡信息，留空按非 GPU/NPU 处理
+          __cardCount: s.card_count ?? undefined,
+          __cardModel: s.card_model ?? undefined,
           __cluster: '',
           __spec: s.spec,
           __prefix: extractPrefix(s.spec),
@@ -1321,6 +1545,16 @@ const ResourceTrend: React.FC = () => {
       rows = rows.filter((r) => r.__spec === specFilter);
     }
 
+    // 规格类型筛选（仅 specs 维度）
+    if (specTypeFilter !== 'all' && dimension === 'specs') {
+      rows = rows.filter((r) => r.__type === specTypeFilter);
+    }
+
+    // 业务筛选（仅 businesses 维度）
+    if (businessFilter !== 'all' && dimension === 'businesses') {
+      rows = rows.filter((r) => r.__name === businessFilter);
+    }
+
     // 变更类型筛选
     if (changeTypeFilter !== 'all') {
       rows = rows.filter((r) => {
@@ -1339,32 +1573,50 @@ const ResourceTrend: React.FC = () => {
       rows = rows.filter((r) => !r.__isIdle);
     }
 
-    // 仅展示 GPU 节点池
-    if (gpuOnly) {
-      if (dimension === 'node_pools') {
-        rows = rows.filter((r) => {
-          const spec = r.__spec.toLowerCase();
-          return spec.includes('gpu');
-        });
-      } else if (dimension === 'specs') {
-        rows = rows.filter((r) => r.__type === 'GPU');
-      }
+    // 仅展示 GPU 节点池（仅 node_pools 维度；规格维度用「规格类型」筛选）
+    if (gpuOnly && dimension === 'node_pools') {
+      rows = rows.filter((r) => r.__spec.toLowerCase().includes('gpu'));
     }
 
     return rows;
-  }, [tableInfo.rows, searchText, specFilter, changeTypeFilter, hideIdle, gpuOnly, dimension]);
+  }, [tableInfo.rows, searchText, specFilter, specTypeFilter, businessFilter, changeTypeFilter, hideIdle, gpuOnly, dimension]);
 
-  // ── 规格筛选选项（从数据中提取）──
+  // ── 规格筛选选项（从数据中提取，仅节点池维度）──
   const specFilterOptions = useMemo(() => {
     if (dimension !== 'node_pools') return [];
     const unique = [...new Set(tableInfo.rows.map((r) => r.__spec).filter(Boolean))].sort();
     return unique.map((v) => ({ label: v, value: v }));
   }, [dimension, tableInfo.rows]);
 
+  // ── 规格类型选项（仅规格维度）──
+  const specTypeOptions = useMemo(() => {
+    if (dimension !== 'specs') return [];
+    const present = new Set(tableInfo.rows.map((r) => r.__type).filter(Boolean) as string[]);
+    // 固定按 CPU → GPU → NPU 排序，避免顺序随数据波动
+    return ['CPU', 'GPU', 'NPU']
+      .filter((t) => present.has(t))
+      .map((t) => ({ label: t, value: t }));
+  }, [dimension, tableInfo.rows]);
+
+  // ── 业务选项（仅业务维度）──
+  const businessOptions = useMemo(() => {
+    if (dimension !== 'businesses') return [];
+    return [...new Set(tableInfo.rows.map((r) => r.__name).filter(Boolean))].map((n) => ({ label: n, value: n }));
+  }, [dimension, tableInfo.rows]);
+
+  // ── 模糊搜索框提示语随维度变化 ──
+  const searchPlaceholder = dimension === 'businesses'
+    ? '搜索业务名称...'
+    : dimension === 'specs'
+      ? '搜索规格名称...'
+      : '搜索节点池名称...';
+
   // ── 重置所有筛选条件 ──
   const handleResetFilters = () => {
     setSearchText('');
     setSpecFilter(undefined);
+    setSpecTypeFilter('all');
+    setBusinessFilter('all');
     setChangeTypeFilter('all');
     setHideIdle(false);
     setGpuOnly(false);
@@ -1389,8 +1641,8 @@ const ResourceTrend: React.FC = () => {
       />
 
       {/* ── 筛选栏 ── */}
-      <Card size="small" style={{ marginBottom: 12 }}>
-        <Space wrap size="middle" style={{ width: '100%', justifyContent: 'space-between' }}>
+      <Card size="small" style={{ marginBottom: 12 }} className="trend-filters">
+        <Space wrap size="middle" style={{ width: '100%', justifyContent: 'space-between' }} className="trend-filters-row">
           <Space wrap size="middle">
             <span style={{ fontSize: 13, color: '#575D6C' }}>维度：</span>
             <Segmented
@@ -1423,14 +1675,14 @@ const ResourceTrend: React.FC = () => {
           />
         </Space>
 
-        {/* ── 第二行：增强筛选区（节点池维度专用）── */}
+        {/* ── 第二行：增强筛选区（每个维度各有一套：模糊搜索 + 维度专属筛选 + 通用筛选）── */}
         {(dimension === 'node_pools' || dimension === 'businesses' || dimension === 'specs') && (
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f0f0f0' }}>
             <Space wrap size="small">
-              {/* 模糊搜索 */}
+              {/* 模糊搜索（按各维度名称匹配） */}
               <Input
                 size="small"
-                placeholder="搜索节点池名称..."
+                placeholder={searchPlaceholder}
                 prefix={<SearchOutlined style={{ color: '#bbb' }} />}
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
@@ -1438,7 +1690,7 @@ const ResourceTrend: React.FC = () => {
                 style={{ width: 200 }}
               />
 
-              {/* 规格筛选 */}
+              {/* 节点池维度：规格筛选 */}
               {dimension === 'node_pools' && specFilterOptions.length > 0 && (
                 <Select
                   size="small"
@@ -1448,6 +1700,30 @@ const ResourceTrend: React.FC = () => {
                   allowClear
                   style={{ width: 150 }}
                   options={specFilterOptions}
+                />
+              )}
+
+              {/* 规格维度：规格类型筛选 */}
+              {dimension === 'specs' && specTypeOptions.length > 0 && (
+                <Select
+                  size="small"
+                  value={specTypeFilter}
+                  onChange={(val) => setSpecTypeFilter(val)}
+                  style={{ width: 140 }}
+                  options={[{ label: '全部规格类型', value: 'all' }, ...specTypeOptions]}
+                />
+              )}
+
+              {/* 业务维度：业务筛选 */}
+              {dimension === 'businesses' && businessOptions.length > 0 && (
+                <Select
+                  size="small"
+                  value={businessFilter}
+                  onChange={(val) => setBusinessFilter(val)}
+                  style={{ width: 180 }}
+                  showSearch
+                  optionFilterProp="label"
+                  options={[{ label: '全部业务', value: 'all' }, ...businessOptions]}
                 />
               )}
 

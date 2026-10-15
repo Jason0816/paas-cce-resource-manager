@@ -200,7 +200,7 @@ const SupplyList: React.FC = () => {
           <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>新增供应</Button>
         }
       />
-      <div className="huawei-filter-bar" style={{ display: 'flex', alignItems: 'center' }}>
+      <div className="huawei-filter-bar huawei-filter-row">
         <Select
           style={{ width: 200 }}
           placeholder="按Region过滤"

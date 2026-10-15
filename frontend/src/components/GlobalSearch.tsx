@@ -5,7 +5,12 @@ import { useNavigate } from 'react-router-dom';
 import { searchApi } from '../api/search';
 import { SearchGroup } from '../types';
 
-const GlobalSearch: React.FC = () => {
+interface GlobalSearchProps {
+  /** 输入框宽度，窄屏下传 '100%' */
+  width?: number | string;
+}
+
+const GlobalSearch: React.FC<GlobalSearchProps> = ({ width = 260 }) => {
   const navigate = useNavigate();
   const [options, setOptions] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -50,7 +55,7 @@ const GlobalSearch: React.FC = () => {
 
   return (
     <AutoComplete
-      style={{ width: 260 }}
+      style={{ width }}
       options={options}
       onSearch={handleSearch}
       onSelect={handleSelect}

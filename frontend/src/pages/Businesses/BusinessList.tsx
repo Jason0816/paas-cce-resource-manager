@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Table, Button, Modal, Form, Input, InputNumber, Popconfirm, message, Space, Select, Card, Row, Col, Upload, Tabs, Tag, DatePicker, Checkbox, List, Badge, Spin, Empty } from 'antd';
-import { PlusOutlined, EditOutlined, DeleteOutlined, BarChartOutlined, UploadOutlined, DownloadOutlined, CalculatorOutlined, LinkOutlined, SaveOutlined, AppstoreAddOutlined } from '@ant-design/icons';
+import { Table, Button, Modal, Form, Input, InputNumber, Popconfirm, message, Space, Select, Card, Row, Col, Upload, Tabs, Tag, DatePicker, Checkbox, List, Badge, Spin, Empty, Drawer } from 'antd';
+import { PlusOutlined, EditOutlined, DeleteOutlined, BarChartOutlined, UploadOutlined, DownloadOutlined, CalculatorOutlined, LinkOutlined, SaveOutlined, AppstoreAddOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { businessApi } from '../../api/businesses';
 import { specApi } from '../../api/specs';
 import { productionRateApi } from '../../api/productionRates';
@@ -9,6 +9,8 @@ import SubProcessTree from '../../components/SubProcessTree';
 import { Business, BusinessWithRequirements, BusinessRequirement, Spec, BusinessRequirementCreate, SubProcess, SubProcessCreate, SubProcessUpdate, SubProcessCascadeInfo, CsvImportResult, ProductionResourceRate, ProductionRateCreate, ProductionRateUpdate, LinkedResource, BatchRequirementCreate, BatchRequirementResult, RequirementTemplate } from '../../types';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useTreeWidth } from '../../hooks/useTreeWidth';
+import { useResponsive } from '../../hooks/useResponsive';
+import { MobileCard, MobileCardList } from '../../components/MobileCardList';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import PageHeader from '../../components/PageHeader';
@@ -73,6 +75,9 @@ const BusinessList: React.FC = () => {
   const [dateGranularity, setDateGranularity] = useState<'day' | 'week' | 'month'>('day');
 
   const { treeWidth, startDrag } = useTreeWidth();
+  const { isMobile } = useResponsive();
+  // 窄屏：左侧业务目录改为抽屉，避免 300px 侧栏把详情区挤没
+  const [treeDrawerOpen, setTreeDrawerOpen] = useState(false);
 
   const fetchAllData = async () => {
     setLoading(true);
@@ -165,6 +170,8 @@ const BusinessList: React.FC = () => {
     }
     // F: 会话保持 - 保存选中项
     try { sessionStorage.setItem('business-tree-selected-key', key); } catch {}
+    // 窄屏下目录在抽屉里，选完即收起，直接看详情
+    setTreeDrawerOpen(false);
   };
 
   const handleAddSubProcess = (businessId: number) => {
@@ -597,6 +604,145 @@ const BusinessList: React.FC = () => {
     } catch {}
   };
 
+  /** 需求列表 — 桌面用表格，窄屏用卡片 */
+  const renderRequirementList = (data: BusinessRequirement[], emptyText = '暂无需求') => (
+    isMobile ? (
+      <MobileCardList
+        dataSource={data}
+        rowKey={(r) => r.id}
+        pageSize={10}
+        emptyText={emptyText}
+        renderCard={(req) => (
+          <MobileCard
+            title={req.spec}
+            tags={<Tag color={req.source === 'calculated' ? 'green' : 'blue'}>{req.source === 'calculated' ? '计算' : '手动'}</Tag>}
+            fields={[
+              { label: '数量', value: req.quantity },
+              { label: '目标日期', value: req.target_date || '-' },
+            ]}
+            actions={(
+              <>
+                <Button type="link" size="small" icon={<EditOutlined />} onClick={() => handleEditReq(selectedBusiness!.id, req)}>编辑</Button>
+                <Popconfirm title="确认删除？" onConfirm={() => handleDeleteReq(selectedBusiness!.id, req.id)}>
+                  <Button type="link" danger size="small" icon={<DeleteOutlined />}>删除</Button>
+                </Popconfirm>
+              </>
+            )}
+          />
+        )}
+      />
+    ) : (
+      <Table
+        rowKey="id"
+        columns={resizableReqColumns}
+        components={reqComponents}
+        dataSource={data}
+        pagination={false}
+        size="small"
+        scroll={{ x: 'max-content' }}
+      />
+    )
+  );
+
+  /** 产量关系列表 — 桌面用表格，窄屏用卡片 */
+  const renderRateList = (data: ProductionResourceRate[]) => (
+    isMobile ? (
+      <MobileCardList
+        dataSource={data}
+        rowKey={(r) => r.id}
+        pageSize={10}
+        emptyText="暂无产量关系"
+        renderCard={(record) => (
+          <MobileCard
+            title={record.spec}
+            subtitle={record.unit_type ? `单位：${record.unit_type}` : undefined}
+            fields={[
+              { label: '日产量/台', value: record.output_per_unit_per_day },
+              { label: '备注', value: record.remark || '-' },
+            ]}
+            actions={(
+              <>
+                <Button type="link" size="small" icon={<EditOutlined />} onClick={() => handleEditRate(record)}>编辑</Button>
+                <Popconfirm title="确认删除？" onConfirm={() => handleDeleteRate(record.id)}>
+                  <Button type="link" danger size="small" icon={<DeleteOutlined />}>删除</Button>
+                </Popconfirm>
+              </>
+            )}
+          />
+        )}
+      />
+    ) : (
+      <Table
+        rowKey="id"
+        columns={resizableRateColumns}
+        components={rateComponents}
+        dataSource={data}
+        pagination={false}
+        size="small"
+        scroll={{ x: 'max-content' }}
+      />
+    )
+  );
+
+  /** 关联资源列表 — 桌面用表格，窄屏用卡片 */
+  const renderLinkedResources = (data: LinkedResource[]) => (
+    isMobile ? (
+      <MobileCardList
+        dataSource={data}
+        rowKey={(r) => r.node_pool_id}
+        pageSize={10}
+        emptyText="该业务暂无关联的节点池资源"
+        renderCard={(record) => (
+          <MobileCard
+            title={record.node_pool_name}
+            subtitle={`${record.region_name} / ${record.cluster_name}`}
+            fields={[
+              { label: '规格', value: <Tag color="blue">{record.default_spec}</Tag> },
+              { label: '节点数', value: record.current_count },
+              {
+                label: '标签',
+                wide: true,
+                value: record.tags.length > 0
+                  ? <Space wrap size={[2, 2]}>{record.tags.map((t, i) => <Tag key={i} color="green">{t.sub_process_name || '业务级'}</Tag>)}</Space>
+                  : '-',
+              },
+            ]}
+            actions={<Button type="link" size="small" onClick={() => message.info('请到资源列表页面移除标签')}>移除标签</Button>}
+          />
+        )}
+      />
+    ) : (
+      <Table
+        size="small"
+        rowKey="node_pool_id"
+        dataSource={data}
+        pagination={false}
+        scroll={{ x: 'max-content' }}
+        columns={[
+          { title: 'Region', dataIndex: 'region_name', key: 'region', width: 100 },
+          { title: '集群', dataIndex: 'cluster_name', key: 'cluster', width: 120 },
+          { title: '节点池', dataIndex: 'node_pool_name', key: 'pool', width: 130 },
+          { title: '规格', dataIndex: 'default_spec', key: 'spec', width: 130, render: (s: string) => <Tag color="blue">{s}</Tag> },
+          { title: '节点数', dataIndex: 'current_count', key: 'count', width: 70 },
+          {
+            title: '标签', key: 'tags', width: 200,
+            render: (_: unknown, record: LinkedResource) => (
+              <Space wrap size={[2, 2]}>
+                {record.tags.map((t, i) => (
+                  <Tag key={i} color="green" closable onClose={async () => {
+                    message.info('请到资源列表页面移除标签');
+                  }}>
+                    {t.sub_process_name ? `${t.sub_process_name}` : '业务级'}
+                  </Tag>
+                ))}
+              </Space>
+            ),
+          },
+        ]}
+      />
+    )
+  );
+
   const handleSpDetailUpdate = async (field: string, value: string) => {
     if (!selectedSubProcess) return;
     try {
@@ -612,33 +758,72 @@ const BusinessList: React.FC = () => {
       title="业务管理"
       description="管理业务线、子流程及其资源需求与产量关系"
     />
-    <div style={{ display: 'flex', height: '100%' }}>
-      <div style={{ width: treeWidth, flexShrink: 0, borderRight: '1px solid #DFE1E6', paddingRight: 16, overflow: 'auto' }}>
-        <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <strong>业务目录</strong>
-          <Button type="primary" size="small" icon={<PlusOutlined />} onClick={handleAdd}>添加</Button>
-        </div>
-        <SubProcessTree
-          businesses={businesses}
-          selectedKey={selectedKey}
-          onSelect={handleTreeSelect}
-          onAddSubProcess={handleAddSubProcess}
-          onEditSubProcess={handleEditSubProcess}
-          onDeleteSubProcess={handleDeleteSubProcess}
-          onReorder={fetchAllData}
-          orphanSubProcessIds={orphanSubProcessIds}
-          noReqSubProcessIds={noReqSubProcessIds}
-        />
-      </div>
+    <div style={{ display: 'flex', height: '100%', flexDirection: isMobile ? 'column' : 'row' }}>
+      {isMobile ? (
+        <>
+          {/* 窄屏：当前选中项 + 唤出目录抽屉 */}
+          <div className="huawei-filter-bar huawei-filter-row" style={{ marginBottom: 8 }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#252B3A' }}>
+              {selectedSubProcess ? `${selectedBusiness?.name} / ${selectedSubProcess.name}` : (selectedBusiness?.name || '未选择业务')}
+            </span>
+            <Button icon={<UnorderedListOutlined />} size="small" onClick={() => setTreeDrawerOpen(true)}>
+              业务目录
+            </Button>
+          </div>
+          <Drawer
+            placement="left"
+            open={treeDrawerOpen}
+            onClose={() => setTreeDrawerOpen(false)}
+            width="86%"
+            title="业务目录"
+            styles={{ body: { padding: 12 } }}
+          >
+            <div style={{ marginBottom: 8, textAlign: 'right' }}>
+              <Button type="primary" size="small" icon={<PlusOutlined />} onClick={handleAdd}>添加业务</Button>
+            </div>
+            <SubProcessTree
+              businesses={businesses}
+              selectedKey={selectedKey}
+              onSelect={handleTreeSelect}
+              onAddSubProcess={handleAddSubProcess}
+              onEditSubProcess={handleEditSubProcess}
+              onDeleteSubProcess={handleDeleteSubProcess}
+              onReorder={fetchAllData}
+              orphanSubProcessIds={orphanSubProcessIds}
+              noReqSubProcessIds={noReqSubProcessIds}
+            />
+          </Drawer>
+        </>
+      ) : (
+        <>
+          <div style={{ width: treeWidth, flexShrink: 0, borderRight: '1px solid #DFE1E6', paddingRight: 16, overflow: 'auto' }}>
+            <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong>业务目录</strong>
+              <Button type="primary" size="small" icon={<PlusOutlined />} onClick={handleAdd}>添加</Button>
+            </div>
+            <SubProcessTree
+              businesses={businesses}
+              selectedKey={selectedKey}
+              onSelect={handleTreeSelect}
+              onAddSubProcess={handleAddSubProcess}
+              onEditSubProcess={handleEditSubProcess}
+              onDeleteSubProcess={handleDeleteSubProcess}
+              onReorder={fetchAllData}
+              orphanSubProcessIds={orphanSubProcessIds}
+              noReqSubProcessIds={noReqSubProcessIds}
+            />
+          </div>
 
-      <div
-        style={{ width: 4, cursor: 'col-resize', background: 'transparent', flexShrink: 0, transition: 'background 0.2s' }}
-        onMouseDown={startDrag}
-        onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.background = '#5E7CE0'; }}
-        onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.background = 'transparent'; }}
-      />
+          <div
+            style={{ width: 4, cursor: 'col-resize', background: 'transparent', flexShrink: 0, transition: 'background 0.2s' }}
+            onMouseDown={startDrag}
+            onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.background = '#5E7CE0'; }}
+            onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.background = 'transparent'; }}
+          />
+        </>
+      )}
 
-      <div style={{ flex: 1, overflow: 'auto', paddingLeft: 16 }}>
+      <div style={{ flex: 1, minWidth: 0, overflow: 'auto', paddingLeft: isMobile ? 0 : 16 }}>
         {selectedBusiness && selectedType === 'business' && (
           <Card title="业务详情" size="small" style={{ marginBottom: 16 }}
             extra={
@@ -654,13 +839,13 @@ const BusinessList: React.FC = () => {
             }
           >
             <Row gutter={16}>
-              <Col span={8}>
+              <Col xs={24} md={8}>
                 <div style={{ marginBottom: 8 }}><strong>名称：</strong><Input value={selectedBusiness.name} bordered={false} style={{ width: '100%' }} onBlur={(e) => handleBizDetailUpdate('name', e.target.value)} onPressEnter={(e) => handleBizDetailUpdate('name', (e.target as HTMLInputElement).value)} /></div>
               </Col>
-              <Col span={8}>
+              <Col xs={24} md={8}>
                 <div style={{ marginBottom: 8 }}><strong>负责人：</strong><Input value={selectedBusiness.owner || ''} bordered={false} style={{ width: '100%' }} onBlur={(e) => handleBizDetailUpdate('owner', e.target.value)} onPressEnter={(e) => handleBizDetailUpdate('owner', (e.target as HTMLInputElement).value)} /></div>
               </Col>
-              <Col span={8}>
+              <Col xs={24} md={8}>
                 <div style={{ marginBottom: 8 }}><strong>描述：</strong><Input value={selectedBusiness.description || ''} bordered={false} style={{ width: '100%' }} onBlur={(e) => handleBizDetailUpdate('description', e.target.value)} /></div>
               </Col>
             </Row>
@@ -679,10 +864,10 @@ const BusinessList: React.FC = () => {
             }
           >
             <Row gutter={16}>
-              <Col span={12}>
+              <Col xs={24} md={12}>
                 <div style={{ marginBottom: 8 }}><strong>名称：</strong><Input value={selectedSubProcess.name} bordered={false} style={{ width: '100%' }} onBlur={(e) => handleSpDetailUpdate('name', e.target.value)} onPressEnter={(e) => handleSpDetailUpdate('name', (e.target as HTMLInputElement).value)} /></div>
               </Col>
-              <Col span={12}>
+              <Col xs={24} md={12}>
                 <div style={{ marginBottom: 8 }}><strong>描述：</strong><Input value={selectedSubProcess.description || ''} bordered={false} style={{ width: '100%' }} onBlur={(e) => handleSpDetailUpdate('description', e.target.value)} /></div>
               </Col>
             </Row>
@@ -707,33 +892,7 @@ const BusinessList: React.FC = () => {
             {linkedPanelOpen && (
               linkedLoading ? <Spin size="small" /> :
                 linkedResources.length === 0 ? <Empty description="该业务暂无关联的节点池资源" image={Empty.PRESENTED_IMAGE_SIMPLE} /> :
-                  <Table
-                    size="small"
-                    rowKey="node_pool_id"
-                    dataSource={linkedResources}
-                    pagination={false}
-                    columns={[
-                      { title: 'Region', dataIndex: 'region_name', key: 'region', width: 100 },
-                      { title: '集群', dataIndex: 'cluster_name', key: 'cluster', width: 120 },
-                      { title: '节点池', dataIndex: 'node_pool_name', key: 'pool', width: 130 },
-                      { title: '规格', dataIndex: 'default_spec', key: 'spec', width: 130, render: (s: string) => <Tag color="blue">{s}</Tag> },
-                      { title: '节点数', dataIndex: 'current_count', key: 'count', width: 70 },
-                      {
-                        title: '标签', key: 'tags', width: 200,
-                        render: (_: unknown, record: LinkedResource) => (
-                          <Space wrap size={[2, 2]}>
-                            {record.tags.map((t, i) => (
-                              <Tag key={i} color="green" closable onClose={async () => {
-                                message.info('请到资源列表页面移除标签');
-                              }}>
-                                {t.sub_process_name ? `${t.sub_process_name}` : '业务级'}
-                              </Tag>
-                            ))}
-                          </Space>
-                        ),
-                      },
-                    ]}
-                  />
+                  renderLinkedResources(linkedResources)
             )}
           </Card>
         )}
@@ -812,7 +971,7 @@ const BusinessList: React.FC = () => {
                           )}
                         </Space>
                       </div>
-                      <Table rowKey="id" columns={resizableReqColumns} components={reqComponents} dataSource={manualReqs} pagination={false} size="small" />
+                      {renderRequirementList(manualReqs, '暂无手动需求')}
                     </div>
                   ),
                 },
@@ -823,12 +982,12 @@ const BusinessList: React.FC = () => {
                     <div>
                       <div style={{ marginBottom: 16 }}>
                         <Row gutter={16}>
-                          <Col span={12}>
+                          <Col xs={24} md={12}>
                             <Card title="产量关系管理" size="small" extra={<Button size="small" type="dashed" icon={<PlusOutlined />} onClick={handleAddRate}>新增</Button>}>
-                              <Table rowKey="id" columns={resizableRateColumns} components={rateComponents} dataSource={productionRates} pagination={false} size="small" />
+                              {renderRateList(productionRates)}
                             </Card>
                           </Col>
-                          <Col span={12}>
+                          <Col xs={24} md={12}>
                             <Card title="需求计算器" size="small">
                               <Space direction="vertical" style={{ width: '100%' }} size="middle">
                                 <Row gutter={8}>
@@ -861,7 +1020,9 @@ const BusinessList: React.FC = () => {
                       </div>
                       <div>
                         <strong style={{ fontSize: 13 }}>计算型需求列表</strong>
-                        <Table rowKey="id" columns={resizableReqColumns} components={reqComponents} dataSource={calculatedReqs} pagination={false} size="small" style={{ marginTop: 8 }} />
+                        <div style={{ marginTop: 8 }}>
+                          {renderRequirementList(calculatedReqs, '暂无计算型需求')}
+                        </div>
                       </div>
                     </div>
                   ),

@@ -1,10 +1,13 @@
 import { useState, useCallback, useRef } from 'react';
 import type { ColumnsType } from 'antd/es/table';
 import ResizableTitle from '../components/ResizableTitle';
+import useResponsive from './useResponsive';
 
 export const resizableComponents = { header: { cell: ResizableTitle } };
 
 export function useResizableColumns<T = any>(defaultColumns: ColumnsType<T>, storageKey?: string) {
+  const { isCompact } = useResponsive();
+
   const [widths, setWidths] = useState<Record<string, number>>(() => {
     const w: Record<string, number> = {};
     for (const col of defaultColumns) {
@@ -53,13 +56,15 @@ export function useResizableColumns<T = any>(defaultColumns: ColumnsType<T>, sto
 
   const mergedColumns = defaultColumns.map((col) => {
     const key = col.key as string;
-    const w = widths[key] ?? col.width;
+    // 窄屏（触屏）下不套用列宽：桌面端拖出来的宽度是给宽视口用的，
+    // 手机上照搬会让表格横向滚出很远且无法拖拽调整，直接用列定义里的默认宽度。
+    const w = isCompact ? col.width : (widths[key] ?? col.width);
     return {
       ...col,
       width: w,
       onHeaderCell: () => ({
         width: w,
-        onResize: w ? handleResize(key) : undefined,
+        onResize: !isCompact && w ? handleResize(key) : undefined,
       }),
     };
   });

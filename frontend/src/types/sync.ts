@@ -132,6 +132,10 @@ export interface SpecHistoryPoint {
 export interface SpecTrendSummary {
   spec: string;
   type: string;
+  /** 卡型号（GPU/NPU 规格才有，来自规格库） */
+  card_model?: string | null;
+  /** 单台节点包含的卡数（GPU/NPU 规格才有） */
+  card_count?: number | null;
   history: SpecHistoryPoint[];
 }
 

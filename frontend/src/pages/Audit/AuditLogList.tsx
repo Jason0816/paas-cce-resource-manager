@@ -115,7 +115,7 @@ const AuditLogList: React.FC = () => {
       />
       <Row gutter={16}>
         <Col xs={24} lg={16}>
-          <div className="huawei-filter-bar" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <div className="huawei-filter-bar huawei-filter-row">
             <span>操作类型：</span>
             <Select allowClear style={{ width: 130 }} value={operationFilter} onChange={(v) => { setOperationFilter(v); setPage(1); }} options={operationOptions} placeholder="全部" />
             <span>目标类型：</span>

@@ -7,6 +7,8 @@ import { supplyApi } from '../../api/supplies';
 import { regionApi } from '../../api/regions';
 import { Business, BusinessGapResult, BusinessSubProcessGapResult, AllocationResponse, AllocationItem, SubProcessGapResult, SupplyCreate, Region, SpecGap } from '../../types';
 import { useRegion } from '../../contexts/RegionContext';
+import { useResponsive } from '../../hooks/useResponsive';
+import { MobileCard, MobileCardList } from '../../components/MobileCardList';
 import BusinessSubProcessCascader from '../../components/BusinessSubProcessCascader';
 import SatisfactionRate from '../../components/SatisfactionRate';
 import SpecSelect from '../../components/SpecSelect';
@@ -31,6 +33,17 @@ const SupplyGapTab: React.FC<SupplyGapTabProps> = ({ granularity = 'business', s
   const [addSupplyModalOpen, setAddSupplyModalOpen] = useState(false);
   const [addSupplyForm] = Form.useForm();
   const [regions, setRegions] = useState<Region[]>([]);
+  const isMobile = useResponsive().isMobile;
+  // 窄屏子流程卡片自己管理展开状态
+  const [expandedSpIds, setExpandedSpIds] = useState<Set<number>>(new Set());
+
+  const toggleSpExpanded = (id: number) => {
+    setExpandedSpIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
 
   useEffect(() => {
     const fetch = async () => {
@@ -228,28 +241,67 @@ const SupplyGapTab: React.FC<SupplyGapTabProps> = ({ granularity = 'business', s
     },
   ];
 
-  return (
-    <div style={{ display: 'flex', gap: 16 }}>
-      <div style={{ width: 200, flexShrink: 0 }}>
-        <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <strong>业务列表</strong>
-        </div>
-        <List
-          size="small"
-          bordered
-          dataSource={businesses}
-          renderItem={(b) => (
-            <List.Item
-              style={{ cursor: 'pointer', background: b.id === selectedBizId ? '#e6f7ff' : undefined, padding: '4px 8px' }}
-              onClick={() => setSelectedBizId(b.id)}
-            >
-              {b.name}
-            </List.Item>
-          )}
-        />
+  /** 规格级缺口 — 桌面用表格，窄屏用键值行（替换方案换行展示） */
+  const renderSpecGapTable = (specGaps: SpecGap[]) => {
+    if (!isMobile) {
+      return <Table rowKey="spec" columns={specGapColumns} dataSource={specGaps} pagination={false} size="small" scroll={{ x: 'max-content' }} />;
+    }
+    return (
+      <div className="mobile-kv-list">
+        {specGaps.map((g) => (
+          <div key={g.spec} className="mobile-kv-row">
+            <Tag color="blue" style={{ marginInlineEnd: 0 }}>{g.spec}</Tag>
+            <span>需求 {g.demand}</span>
+            <span>已分配 {g.allocated}</span>
+            <span className="kv-spacer" />
+            {g.gap > 0 ? <Tag color="red">缺 {g.gap}</Tag> : <Tag color="green">0</Tag>}
+            {g.replacement_available.length > 0 && (
+              <div className="kv-full">
+                {g.replacement_available.map((o, i) => (
+                  <div key={i}>{o.replacement_spec} x{o.available_count}（比例{o.ratio}，等价{o.equivalent_count}）</div>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
       </div>
-      <div style={{ flex: 1 }}>
-        <div style={{ marginBottom: 12, display: 'flex', gap: 8 }}>
+    );
+  };
+
+  return (
+    <div style={{ display: 'flex', gap: 16, flexDirection: isMobile ? 'column' : 'row' }}>
+      {isMobile ? (
+        <Select
+          style={{ width: '100%' }}
+          value={selectedBizId ?? undefined}
+          onChange={setSelectedBizId}
+          placeholder="选择业务"
+          showSearch
+          optionFilterProp="label"
+          options={businesses.map((b) => ({ label: b.name, value: b.id }))}
+        />
+      ) : (
+        <div style={{ width: 200, flexShrink: 0 }}>
+          <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <strong>业务列表</strong>
+          </div>
+          <List
+            size="small"
+            bordered
+            dataSource={businesses}
+            renderItem={(b) => (
+              <List.Item
+                style={{ cursor: 'pointer', background: b.id === selectedBizId ? '#e6f7ff' : undefined, padding: '4px 8px' }}
+                onClick={() => setSelectedBizId(b.id)}
+              >
+                {b.name}
+              </List.Item>
+            )}
+          />
+        </div>
+      )}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ marginBottom: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button icon={<PlusOutlined />} onClick={handleAddSupply}>新增供应</Button>
           <Button
             type="primary"
@@ -267,45 +319,134 @@ const SupplyGapTab: React.FC<SupplyGapTabProps> = ({ granularity = 'business', s
                 extra={<Button size="small" type="primary" icon={<SaveOutlined />} onClick={handleSaveAllocations}>保存分配</Button>}
               >
                 {allocations.length > 0 ? (
-                  <Table
-                    rowKey="supply_id"
-                    columns={allocColumns}
-                    dataSource={allocations}
-                    pagination={false}
-                    size="small"
-                  />
+                  isMobile ? (
+                    <MobileCardList
+                      dataSource={allocations}
+                      rowKey={(r) => r.supply_id}
+                      pageSize={false}
+                      renderCard={(record) => (
+                        <MobileCard
+                          title={record.spec}
+                          subtitle={record.region_name}
+                          highlighted={record.allocated_quantity > 0}
+                          fields={[
+                            { label: '可用量', value: record.supply_available_quantity },
+                            {
+                              label: '分配数量',
+                              value: (
+                                <InputNumber
+                                  min={0}
+                                  max={record.supply_available_quantity}
+                                  value={record.allocated_quantity}
+                                  onChange={(v) => handleAllocChange(record.supply_id, v)}
+                                  size="small"
+                                  style={{ width: '100%' }}
+                                />
+                              ),
+                            },
+                          ]}
+                          actions={(
+                            <Popconfirm title="确认删除该分配？" onConfirm={() => handleDeleteAllocation(record.id)}>
+                              <Button type="link" danger size="small" icon={<DeleteOutlined />}>删除</Button>
+                            </Popconfirm>
+                          )}
+                        >
+                          {granularity === 'sub_process' && (
+                            <div className="mobile-card-detail">
+                              <div className="mobile-detail-title">归属</div>
+                              <BusinessSubProcessCascader
+                                value={null}
+                                onChange={() => {}}
+                                placeholder="选择归属"
+                                style={{ width: '100%' }}
+                              />
+                            </div>
+                          )}
+                        </MobileCard>
+                      )}
+                    />
+                  ) : (
+                    <Table
+                      rowKey="supply_id"
+                      columns={allocColumns}
+                      dataSource={allocations}
+                      pagination={false}
+                      size="small"
+                    />
+                  )
                 ) : <Empty description="暂无分配方案，请点击预览分配" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
               </Card>
               {granularity === 'sub_process' && subProcessGapResult && (
                 <Card title={`Supply Gap - ${subProcessGapResult.business_name} (子流程明细)`} size="small">
-                  <Table
-                    rowKey="sub_process_id"
-                    columns={spGapColumns}
-                    dataSource={subProcessGapResult.sub_process_gaps}
-                    pagination={false}
-                    size="small"
-                    expandable={{
-                      expandedRowRender: (sp) => (
-                        <Table rowKey="spec" columns={specGapColumns} dataSource={sp.spec_gaps} pagination={false} size="small" />
-                      ),
-                    }}
-                  />
+                  {isMobile ? (
+                    <MobileCardList
+                      dataSource={subProcessGapResult.sub_process_gaps}
+                      rowKey={(r) => r.sub_process_id}
+                      pageSize={false}
+                      renderCard={(sp) => {
+                        const expanded = expandedSpIds.has(sp.sub_process_id);
+                        const totalGap = sp.spec_gaps.reduce((sum, g) => sum + g.gap, 0);
+                        return (
+                          <MobileCard
+                            title={sp.sub_process_name}
+                            highlighted={totalGap > 0}
+                            tags={totalGap > 0 ? <Tag color="red">缺口 {totalGap}</Tag> : <Tag color="green">无缺口</Tag>}
+                            fields={[
+                              { label: '总需求', value: sp.total_demand },
+                              { label: '总已分配', value: sp.total_allocated },
+                              { label: '满足率', value: <SatisfactionRate rate={sp.satisfaction_rate} /> },
+                              { label: '总缺口', value: totalGap > 0 ? <Tag color="red">{totalGap}</Tag> : <Tag color="green">0</Tag> },
+                            ]}
+                            actions={(
+                              <Button type="link" size="small" onClick={() => toggleSpExpanded(sp.sub_process_id)}>
+                                {expanded ? '收起规格明细' : '查看规格明细'}
+                              </Button>
+                            )}
+                          >
+                            {expanded && <div className="mobile-card-detail">{renderSpecGapTable(sp.spec_gaps)}</div>}
+                          </MobileCard>
+                        );
+                      }}
+                    />
+                  ) : (
+                    <Table
+                      rowKey="sub_process_id"
+                      columns={spGapColumns}
+                      dataSource={subProcessGapResult.sub_process_gaps}
+                      pagination={false}
+                      size="small"
+                      expandable={{
+                        expandedRowRender: (sp) => renderSpecGapTable(sp.spec_gaps),
+                      }}
+                    />
+                  )}
                 </Card>
               )}
               {granularity === 'business' && gapResult && (
                 <Card title={`Supply Gap - ${gapResult.business_name}`} size="small">
-                  <div style={{ marginBottom: 12, display: 'flex', gap: 24, alignItems: 'center' }}>
-                    <span>总需求：{gapResult.total_demand}</span>
-                    <span>总已分配：{gapResult.total_allocated}</span>
-                    <span>满足率：<SatisfactionRate rate={gapResult.satisfaction_rate} /></span>
-                  </div>
-                  <Table
-                    rowKey="spec"
-                    columns={specGapColumns}
-                    dataSource={gapResult.spec_gaps}
-                    pagination={false}
-                    size="small"
-                  />
+                  {isMobile ? (
+                    <div className="mobile-card-fields" style={{ marginTop: 0, marginBottom: 12 }}>
+                      <div className="mobile-card-field">
+                        <span className="field-label">总需求</span>
+                        <span className="field-value">{gapResult.total_demand}</span>
+                      </div>
+                      <div className="mobile-card-field">
+                        <span className="field-label">总已分配</span>
+                        <span className="field-value">{gapResult.total_allocated}</span>
+                      </div>
+                      <div className="mobile-card-field">
+                        <span className="field-label">满足率</span>
+                        <span className="field-value"><SatisfactionRate rate={gapResult.satisfaction_rate} /></span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ marginBottom: 12, display: 'flex', gap: 24, alignItems: 'center' }}>
+                      <span>总需求：{gapResult.total_demand}</span>
+                      <span>总已分配：{gapResult.total_allocated}</span>
+                      <span>满足率：<SatisfactionRate rate={gapResult.satisfaction_rate} /></span>
+                    </div>
+                  )}
+                  {renderSpecGapTable(gapResult.spec_gaps)}
                 </Card>
               )}
             </>

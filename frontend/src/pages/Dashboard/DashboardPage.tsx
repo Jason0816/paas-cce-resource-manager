@@ -10,6 +10,8 @@ import { DashboardSummary, GapDetailRow, PendingTasks } from '../../types';
 import RegionGuide from '../../components/RegionGuide';
 import PageHeader from '../../components/PageHeader';
 import { HUAWEI_CHART_COLORS } from '../../styles/theme';
+import useResponsive from '../../hooks/useResponsive';
+import { confineTooltip } from '../../utils/chartTooltip';
 import dayjs from 'dayjs';
 import type { ColumnsType } from 'antd/es/table';
 
@@ -35,6 +37,10 @@ const DashboardPage: React.FC = () => {
   const [targetDate, setTargetDate] = useState<string | null>(null);
   const [includeSupply, setIncludeSupply] = useState(false);
   const [onlyGaps, setOnlyGaps] = useState(true);
+
+  const { isMobile, isCompact } = useResponsive();
+  // 图表高度随断点收缩：窄屏下 320px 加上坐标轴留白会占满整屏
+  const chartHeight = isMobile ? 240 : isCompact ? 280 : 320;
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -156,10 +162,12 @@ const DashboardPage: React.FC = () => {
     }
 
     const xLabelRotate = barCount > 20 ? 90 : barCount > 10 ? 45 : barCount > 5 ? 20 : 0;
+    // 窄屏横向空间有限，业务名一律倾斜摆放，避免标签互相压叠
+    const rotate = isMobile ? Math.max(xLabelRotate, 60) : xLabelRotate;
 
     return {
       title: { text: '业务资源满足情况', left: 'center', textStyle: { fontSize: 13 } },
-      tooltip: {
+      tooltip: confineTooltip({
         trigger: 'axis' as const,
         axisPointer: { type: 'shadow' as const },
         formatter: (params: any) => {
@@ -175,10 +183,10 @@ const DashboardPage: React.FC = () => {
           }
           return tip;
         },
-      },
+      }),
       legend: { top: 30 },
-      grid: { top: 70, left: 60, right: 30, bottom: barCount > 10 ? 60 : 35 },
-      xAxis: { type: 'category' as const, data: bizNames, axisLabel: { interval: 0, rotate: xLabelRotate, fontSize: barCount > 15 ? 9 : 11 } },
+      grid: { top: 70, left: isMobile ? 36 : 60, right: isMobile ? 12 : 30, bottom: barCount > 10 ? 60 : 35 },
+      xAxis: { type: 'category' as const, data: bizNames, axisLabel: { interval: 0, rotate, fontSize: barCount > 15 ? 9 : 11 } },
       yAxis: { type: 'value' as const, name: '实例数', nameTextStyle: { fontSize: 11 } },
       series,
     };
@@ -198,10 +206,10 @@ const DashboardPage: React.FC = () => {
     }
     return {
       title: { text: '资源缺口趋势', left: 'center', textStyle: { fontSize: 13 } },
-      tooltip: { trigger: 'axis' as const },
+      tooltip: confineTooltip({ trigger: 'axis' as const }),
       legend: { top: 30 },
-      grid: { top: 60, left: 50, right: 20, bottom: 30 },
-      xAxis: { type: 'category' as const, data: dates, axisLabel: { fontSize: 10 } },
+      grid: { top: 60, left: isMobile ? 36 : 50, right: isMobile ? 12 : 20, bottom: 30 },
+      xAxis: { type: 'category' as const, data: dates, axisLabel: { fontSize: 10, rotate: isMobile ? 45 : 0 } },
       yAxis: { type: 'value' as const },
       series,
     };
@@ -240,10 +248,18 @@ const DashboardPage: React.FC = () => {
 
     return {
       title: { text: '业务资源满足率排名', left: 'center', textStyle: { fontSize: 13 } },
-      tooltip: { trigger: 'axis' as const, formatter: (params: any) => `${params[0]?.name}: ${params[0]?.value}%` },
-      grid: { top: 40, left: 120, right: 40, bottom: 20 },
-      xAxis: { type: 'value' as const, max: 100, axisLabel: { formatter: '{value}%' } },
-      yAxis: { type: 'category' as const, data: names },
+      tooltip: confineTooltip({
+        trigger: 'axis' as const,
+        formatter: (params: any) => `${params[0]?.name}: ${params[0]?.value}%`,
+      }),
+      grid: { top: 40, left: isMobile ? 80 : 120, right: isMobile ? 24 : 40, bottom: 20 },
+      xAxis: { type: 'value' as const, max: 100, axisLabel: { formatter: '{value}%', fontSize: isMobile ? 10 : 12 } },
+      yAxis: {
+        type: 'category' as const,
+        data: names,
+        // 窄屏下业务名过长会挤掉绘图区，截断显示，完整名称仍可在 tooltip 看
+        axisLabel: isMobile ? { fontSize: 10, width: 68, overflow: 'truncate' as const } : { fontSize: 12 },
+      },
       series,
     };
   })();
@@ -286,7 +302,7 @@ const DashboardPage: React.FC = () => {
           description="全局资源概览，包含业务满足率、缺口趋势、排名与明细"
         />
         {/* 筛选控制栏 */}
-        <div className="huawei-filter-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <div className="huawei-filter-bar huawei-filter-row is-between">
           <Space wrap>
             <Select style={{ width: 180 }} placeholder="按Region过滤" allowClear value={regionId} onChange={setRegionId}
               options={regions.map((r) => ({ label: r.name, value: r.id }))} />
@@ -409,7 +425,7 @@ const DashboardPage: React.FC = () => {
           <Col xs={24} md={12}>
             <Card size="small" style={{ padding: 4 }}>
               {satisfactionBarOption
-                ? <ReactECharts option={satisfactionBarOption} style={{ height: 320 }} notMerge={true} lazyUpdate={true} onEvents={{ click: (event: any) => {
+                ? <ReactECharts option={satisfactionBarOption} style={{ height: chartHeight }} notMerge={true} lazyUpdate={true} onEvents={{ click: (event: any) => {
                     const idx = bizSatisfaction.findIndex((s) => s.business_name === event?.name);
                     if (idx >= 0) navigate(`/gap?business_id=${bizSatisfaction[idx].business_id}`);
                   }}} />
@@ -419,7 +435,7 @@ const DashboardPage: React.FC = () => {
           <Col xs={24} md={12}>
             <Card size="small" style={{ padding: 4 }}>
               {gapTrendOption
-                ? <ReactECharts option={gapTrendOption} style={{ height: 320 }} notMerge={true} lazyUpdate={true} />
+                ? <ReactECharts option={gapTrendOption} style={{ height: chartHeight }} notMerge={true} lazyUpdate={true} />
                 : <Empty description="暂无趋势数据" image={Empty.PRESENTED_IMAGE_SIMPLE} style={{ paddingTop: 100 }} />}
             </Card>
           </Col>
@@ -430,7 +446,7 @@ const DashboardPage: React.FC = () => {
           <Col xs={24} md={12}>
             <Card size="small" style={{ padding: 4 }}>
               {rankingOption
-                ? <ReactECharts option={rankingOption} style={{ height: Math.max(300, satisfactionRanking.length * 30 + 80) }} notMerge={true} lazyUpdate={true} onEvents={{ click: (event: any) => {
+                ? <ReactECharts option={rankingOption} style={{ height: Math.max(chartHeight, satisfactionRanking.length * (isMobile ? 26 : 30) + 80) }} notMerge={true} lazyUpdate={true} onEvents={{ click: (event: any) => {
                     const idx = satisfactionRanking.findIndex((s) => s.business_name === event?.name);
                     if (idx >= 0) navigate(`/gap?business_id=${satisfactionRanking[idx].business_id}`);
                   }}} />
@@ -445,7 +461,7 @@ const DashboardPage: React.FC = () => {
               </Space>
             }>
               {displayDetails.length > 0
-                ? <Table rowKey={(_, i) => `${_.business_id}-${_.spec}-${i}`} columns={detailColumns} dataSource={displayDetails} pagination={{ pageSize: 20, size: 'small' }} size="small" />
+                ? <Table rowKey={(_, i) => `${_.business_id}-${_.spec}-${i}`} columns={detailColumns} dataSource={displayDetails} pagination={{ pageSize: 20, size: 'small' }} size="small" scroll={{ x: 620 }} />
                 : <Empty description="暂无缺口数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
             </Card>
           </Col>

@@ -388,7 +388,7 @@ const SpecList: React.FC = () => {
       />
       {activeTab === 'basic' ? (
         <div>
-          <div className="huawei-filter-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="huawei-filter-bar huawei-filter-row is-between">
             <Space>
               <Input.Search
                 placeholder="搜索规格名称"

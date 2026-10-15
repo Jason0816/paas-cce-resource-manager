@@ -4,7 +4,12 @@ import React from 'react';
 import { Select, Empty, Spin } from 'antd';
 import { useRegion } from '../contexts/RegionContext';
 
-const RegionSelector: React.FC = () => {
+interface RegionSelectorProps {
+  /** 窄屏模式：限宽 + 只显示区域名，避免撑爆 Header */
+  compact?: boolean;
+}
+
+const RegionSelector: React.FC<RegionSelectorProps> = ({ compact = false }) => {
   const { regions, selectedRegionId, setSelectedRegionId, loading } = useRegion();
 
   if (loading) return <Spin size="small" />;
@@ -17,9 +22,12 @@ const RegionSelector: React.FC = () => {
     <Select
       value={selectedRegionId}
       onChange={setSelectedRegionId}
-      style={{ minWidth: 200 }}
+      style={compact ? { width: '100%' } : { minWidth: 200 }}
       placeholder="选择区域"
-      options={regions.map((r) => ({ label: `${r.name} (${r.region_id})`, value: r.id }))}
+      options={regions.map((r) => ({
+        label: compact ? r.name : `${r.name} (${r.region_id})`,
+        value: r.id,
+      }))}
       allowClear
     />
   );
