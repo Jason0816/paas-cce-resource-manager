@@ -1,0 +1,7 @@
+# 构建产物与本地依赖不要进构建上下文
+# node_modules 是宿主机（glibc）装的，覆盖进 alpine/musl 容器会导致 vite 构建失败
+node_modules
+dist
+.vite
+npm-debug.log*
+.DS_Store
