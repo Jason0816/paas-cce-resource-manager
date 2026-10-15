@@ -364,7 +364,7 @@ def get_specs_trend(
 ):
     """规格维度汇总 — 按规格名称汇聚该区域所有节点池在每个快照时间点的节点总数。
 
-    数据结构: { time_points: [...], specs: [{spec, history: [{time, node_count}]}] }
+    数据结构: { time_points: [...], specs: [{spec, type, card_model, card_count, history: [{time, node_count}]}] }
     """
     start_dt, end_dt = _parse_time(start_time, end_time)
 
@@ -402,11 +402,16 @@ def get_specs_trend(
 
     # 查询规格类型映射
     spec_name_to_type: dict[str, str] = {}
+    # 卡型号/单台卡数一并带出：前端要在 GPU/NPU 规格上额外展示总卡数（节点数 × 单台卡数）
+    spec_name_to_card_model: dict[str, str | None] = {}
+    spec_name_to_card_count: dict[str, int | None] = {}
     all_spec_names = list(spec_data.keys())
     if all_spec_names:
         spec_rows = db.query(Spec).filter(Spec.name.in_(all_spec_names)).all()
         for s in spec_rows:
             spec_name_to_type[s.name] = (s.type or "CPU").strip()
+            spec_name_to_card_model[s.name] = s.card_model
+            spec_name_to_card_count[s.name] = s.card_count
 
     # 构建返回结构（按类型排序：NPU → GPU → CPU，同类型内按名称排序）
     TYPE_ORDER = {"NPU": 0, "GPU": 1, "CPU": 2}
@@ -423,6 +428,9 @@ def get_specs_trend(
         result_specs.append({
             "spec": spec_name,
             "type": spec_name_to_type.get(spec_name, "CPU"),
+            # 规格库里没登记过的规格（历史遗留）取不到卡信息，前端按缺省处理
+            "card_model": spec_name_to_card_model.get(spec_name),
+            "card_count": spec_name_to_card_count.get(spec_name),
             "history": history,
         })
 
