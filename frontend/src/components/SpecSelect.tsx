@@ -36,7 +36,7 @@ const SpecSelect: React.FC<SpecSelectProps> = ({ value, onChange, specs, placeho
         return (
           <span>
             {option.label}
-            {spec?.type && <Tag color={TYPE_COLOR_MAP[spec.type] || 'default'} style={{ marginLeft: 6, fontSize: 10 }}>{spec.type}</Tag>}
+            {spec?.type && <Tag color={TYPE_COLOR_MAP[spec.type] || 'default'} style={{ marginLeft: 6, fontSize: 11 }}>{spec.type}</Tag>}
           </span>
         );
       }}

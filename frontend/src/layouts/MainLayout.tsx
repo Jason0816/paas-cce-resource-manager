@@ -71,7 +71,7 @@ const MainLayout: React.FC = () => {
 
   return (
     <Layout className="huawei-layout">
-      {/* 侧边导航栏 — 华为云控制台深色背景 #282B33，宽度 192px
+      {/* 侧边导航栏 — 华为云控制台深色背景 #141A26，宽度 192px
           窄屏下不占用横向空间，改为 Header 汉堡按钮唤出的抽屉 */}
       {!isCompact && (
         <Sider
@@ -79,7 +79,7 @@ const MainLayout: React.FC = () => {
           collapsed={collapsed}
           onCollapse={setCollapsed}
           width={192}
-          style={{ background: '#282B33' }}
+          style={{ background: '#141A26' }}
         >
           <div className="huawei-sidebar-logo">
             <Title level={5} style={{ color: '#fff', margin: 0, fontSize: collapsed ? 14 : 16, fontWeight: 600 }}>
@@ -91,7 +91,7 @@ const MainLayout: React.FC = () => {
       )}
 
       <Layout>
-        {/* 顶部 Header — 华为云控制台深色背景 #282B33，48px */}
+        {/* 顶部 Header — 华为云控制台深色背景 #141A26，48px */}
         <Header className="huawei-header">
           <div className="huawei-header-left">
             {isCompact && (
@@ -135,7 +135,7 @@ const MainLayout: React.FC = () => {
         onClose={() => setNavOpen(false)}
         width={240}
         closable={false}
-        styles={{ body: { padding: 0, background: '#282B33' }, header: { display: 'none' } }}
+        styles={{ body: { padding: 0, background: '#141A26' }, header: { display: 'none' } }}
       >
         <div className="huawei-sidebar-logo">
           <Title level={5} style={{ color: '#fff', margin: 0, fontSize: 16, fontWeight: 600 }}>

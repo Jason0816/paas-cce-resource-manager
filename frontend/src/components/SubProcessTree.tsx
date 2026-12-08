@@ -54,12 +54,12 @@ const SubProcessTree: React.FC<SubProcessTreeProps> = ({
               {sp.name}
               {isOrphan && (
                 <Tooltip title="该子流程有需求但无关联节点池标签">
-                  <WarningFilled style={{ color: '#E37D29', marginLeft: 6, fontSize: 12 }} />
+                  <WarningFilled style={{ color: '#F79009', marginLeft: 6, fontSize: 12 }} />
                 </Tooltip>
               )}
               {noReq && (
                 <Tooltip title="该子流程未填写需求">
-                  <WarningFilled style={{ color: '#ADB0B8', marginLeft: 6, fontSize: 12 }} />
+                  <WarningFilled style={{ color: '#98A2B3', marginLeft: 6, fontSize: 12 }} />
                 </Tooltip>
               )}
             </span>

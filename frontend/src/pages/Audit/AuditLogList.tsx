@@ -81,7 +81,7 @@ const AuditLogList: React.FC = () => {
     },
     {
       title: '目标ID', dataIndex: 'target_id', key: 'target_id', width: 80,
-      render: (v: number | null) => v != null ? <span style={{ color: '#575D6C' }}>{v}</span> : '-',
+      render: (v: number | null) => v != null ? <span style={{ color: '#475467' }}>{v}</span> : '-',
     },
     { title: '详情', dataIndex: 'detail', key: 'detail', ellipsis: true },
     { title: '时间', dataIndex: 'timestamp', key: 'timestamp', width: 180, render: (v: string) => v ? new Date(v).toLocaleString() : '-' },
@@ -97,7 +97,7 @@ const AuditLogList: React.FC = () => {
     title: { text: '操作频次统计', left: 'center', textStyle: { fontSize: 13 } },
     tooltip: { trigger: 'axis' as const },
     grid: { top: 40, left: 80, right: 20, bottom: 40 },
-    xAxis: { type: 'category' as const, data: stats.map((s) => s.operation), axisLabel: { rotate: 45, fontSize: 10 } },
+    xAxis: { type: 'category' as const, data: stats.map((s) => s.operation), axisLabel: { rotate: 45, fontSize: 11 } },
     yAxis: { type: 'value' as const },
     series: [{
       name: '次数', type: 'bar',
@@ -149,7 +149,7 @@ const AuditLogList: React.FC = () => {
           <Card size="small" title="操作统计" style={{ marginBottom: 12 }}>
             {statsOption
               ? <ReactECharts option={statsOption} style={{ height: 300 }} notMerge={true} lazyUpdate={true} />
-              : <div style={{ textAlign: 'center', color: '#575D6C', padding: 40 }}>暂无统计数据</div>}
+              : <div style={{ textAlign: 'center', color: '#475467', padding: 40 }}>暂无统计数据</div>}
           </Card>
         </Col>
       </Row>

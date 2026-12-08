@@ -166,7 +166,7 @@ const ResourceTree: React.FC = () => {
       title: '集群名称', dataIndex: 'name', key: 'name', width: 200, ellipsis: true,
       render: (name: string, record: Cluster) => (
         <span>
-          <span style={record.is_deleted ? { textDecoration: 'line-through', color: '#8A8E99' } : undefined}>{name}</span>
+          <span style={record.is_deleted ? { textDecoration: 'line-through', color: '#98A2B3' } : undefined}>{name}</span>
           {record.is_deleted && <Tag color="error" style={{ marginLeft: 6, fontSize: 11 }}>已删除</Tag>}
         </span>
       ),
@@ -211,7 +211,7 @@ const ResourceTree: React.FC = () => {
       title: '节点池名称', dataIndex: 'name', key: 'name', width: 180, ellipsis: true,
       render: (name: string, record: NodePool) => (
         <span>
-          <span style={record.is_deleted ? { textDecoration: 'line-through', color: '#8A8E99' } : undefined}>{name}</span>
+          <span style={record.is_deleted ? { textDecoration: 'line-through', color: '#98A2B3' } : undefined}>{name}</span>
           {record.is_deleted && <Tag color="error" style={{ marginLeft: 4, fontSize: 11 }}>已删除</Tag>}
         </span>
       ),
@@ -318,7 +318,7 @@ const ResourceTree: React.FC = () => {
         return (
           <MobileCard
             title={(
-              <span style={pool.is_deleted ? { textDecoration: 'line-through', color: '#8A8E99' } : undefined}>
+              <span style={pool.is_deleted ? { textDecoration: 'line-through', color: '#98A2B3' } : undefined}>
                 {pool.name}
               </span>
             )}
@@ -391,7 +391,7 @@ const ResourceTree: React.FC = () => {
         return (
           <MobileCard
             title={(
-              <span style={cluster.is_deleted ? { textDecoration: 'line-through', color: '#8A8E99' } : undefined}>
+              <span style={cluster.is_deleted ? { textDecoration: 'line-through', color: '#98A2B3' } : undefined}>
                 {cluster.name}
               </span>
             )}
@@ -537,7 +537,7 @@ const ResourceTree: React.FC = () => {
                           {/* 业务级标签节点池 */}
                           {biz.node_pools && biz.node_pools.length > 0 && (
                             <div style={{ marginBottom: 8 }}>
-                              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#575D6C' }}>业务级标签</div>
+                              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#475467' }}>业务级标签</div>
                               <Table
                                 rowKey="node_pool_id"
                                 columns={bizViewPoolColumns}
@@ -578,7 +578,7 @@ const ResourceTree: React.FC = () => {
                 style={{ marginTop: 12 }}
                 items={[{
                   key: 'untagged',
-                  label: <span style={{ color: '#E37D29' }}>未打标签节点池（{untagged_node_pools.length}）</span>,
+                  label: <span style={{ color: '#F79009' }}>未打标签节点池（{untagged_node_pools.length}）</span>,
                   children: isMobile ? (
                     renderBizPoolCards(untagged_node_pools, '暂无未打标签节点池')
                   ) : (
@@ -616,7 +616,7 @@ const ResourceTree: React.FC = () => {
           onTabChange={(val) => { setViewMode(val as ViewMode); setBatchPoolIds([]); }}
           extra={
             <Space>
-              <span style={{ fontSize: 12, color: '#575D6C' }}>显示已删除</span>
+              <span style={{ fontSize: 12, color: '#475467' }}>显示已删除</span>
               <Switch size="small" checked={showDeleted} onChange={(v) => { setShowDeleted(v); setBatchPoolIds([]); }} />
               {batchPoolIds.length > 0 && <span>已选 {batchPoolIds.length} 个节点池</span>}
               <Button type="primary" onClick={handleBatchTags} disabled={batchPoolIds.length === 0}>批量设置标签</Button>

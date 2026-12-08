@@ -63,7 +63,7 @@ export function topNTooltipFormatter(topN: number, unit = '', secondary?: Toolti
         return '<div style="display:flex;align-items:center;gap:6px;line-height:18px;">'
           + `${p.marker ?? ''}`
           + `<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;">${p.seriesName ?? ''}</span>`
-          + `${extra ? `<span style="color:#8A8E99;">${extra}</span>` : ''}`
+          + `${extra ? `<span style="color:#98A2B3;">${extra}</span>` : ''}`
           + `<b style="margin-left:auto;">${value}${unit}</b>`
           + '</div>';
       })
@@ -71,7 +71,7 @@ export function topNTooltipFormatter(topN: number, unit = '', secondary?: Toolti
 
     const restTotal = rest.reduce((sum, p) => sum + num(p.value), 0);
     const tail = rest.length > 0
-      ? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid #eee;color:#8A8E99;">`
+      ? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid #eee;color:#98A2B3;">`
         + `其余 ${rest.length} 项 · 合计 ${restTotal}${unit}</div>`
       : '';
 

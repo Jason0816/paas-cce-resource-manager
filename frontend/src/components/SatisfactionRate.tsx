@@ -7,7 +7,7 @@ interface SatisfactionRateProps {
 
 const getColor = (rate: number): string => {
   if (rate < 0.6) return '#F66F6A';
-  if (rate < 0.8) return '#E37D29';
+  if (rate < 0.8) return '#F79009';
   return '#50D4AB';
 };
 

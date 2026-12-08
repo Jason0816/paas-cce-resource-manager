@@ -763,7 +763,7 @@ const BusinessList: React.FC = () => {
         <>
           {/* 窄屏：当前选中项 + 唤出目录抽屉 */}
           <div className="huawei-filter-bar huawei-filter-row" style={{ marginBottom: 8 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: '#252B3A' }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#101828' }}>
               {selectedSubProcess ? `${selectedBusiness?.name} / ${selectedSubProcess.name}` : (selectedBusiness?.name || '未选择业务')}
             </span>
             <Button icon={<UnorderedListOutlined />} size="small" onClick={() => setTreeDrawerOpen(true)}>
@@ -796,9 +796,13 @@ const BusinessList: React.FC = () => {
         </>
       ) : (
         <>
-          <div style={{ width: treeWidth, flexShrink: 0, borderRight: '1px solid #DFE1E6', paddingRight: 16, overflow: 'auto' }}>
-            <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong>业务目录</strong>
+          <div style={{
+            width: treeWidth, flexShrink: 0, overflow: 'auto',
+            background: '#fff', borderRadius: 10, boxShadow: 'var(--dprm-shadow)',
+            padding: '14px 14px 16px',
+          }}>
+            <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 15, fontWeight: 650, color: 'var(--dprm-text)' }}>业务目录</span>
               <Button type="primary" size="small" icon={<PlusOutlined />} onClick={handleAdd}>添加</Button>
             </div>
             <SubProcessTree
@@ -815,7 +819,7 @@ const BusinessList: React.FC = () => {
           </div>
 
           <div
-            style={{ width: 4, cursor: 'col-resize', background: 'transparent', flexShrink: 0, transition: 'background 0.2s' }}
+            style={{ width: 4, margin: '0 10px', cursor: 'col-resize', background: 'transparent', flexShrink: 0, transition: 'background 0.2s' }}
             onMouseDown={startDrag}
             onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.background = '#5E7CE0'; }}
             onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.background = 'transparent'; }}
@@ -1032,7 +1036,7 @@ const BusinessList: React.FC = () => {
           </Card>
         )}
 
-        {!selectedBusiness && <div style={{ padding: 40, textAlign: 'center', color: '#575D6C' }}>请从左侧目录选择业务或子流程</div>}
+        {!selectedBusiness && <div style={{ padding: 40, textAlign: 'center', color: '#475467' }}>请从左侧目录选择业务或子流程</div>}
       </div>
 
       <Modal title={editingBiz ? '编辑业务' : '添加业务'} open={modalOpen} onOk={handleSubmit} onCancel={() => setModalOpen(false)}>
@@ -1137,7 +1141,7 @@ const BusinessList: React.FC = () => {
               value={batchSelectedSpIds}
               onChange={(vals) => setBatchSelectedSpIds(vals as number[])}
             />
-            <div style={{ fontSize: 11, color: '#575D6C', marginTop: 4 }}>
+            <div style={{ fontSize: 11, color: '#475467', marginTop: 4 }}>
               已选 {batchSelectedSpIds.length} 个子流程
             </div>
           </Form.Item>

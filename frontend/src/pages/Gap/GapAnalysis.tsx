@@ -153,13 +153,13 @@ const GapAnalysis: React.FC = () => {
       tooltip: { trigger: 'axis' as const },
       legend: { top: 30 },
       grid: { top: 60, left: 60, right: 20, bottom: 30 },
-      xAxis: { type: 'category' as const, data: dates, axisLabel: { fontSize: 10 } },
+      xAxis: { type: 'category' as const, data: dates, axisLabel: { fontSize: 11 } },
       yAxis: { type: 'value' as const },
       series: [
         { name: '总需求', type: 'line', data: timelineData.map((t) => t.demand), itemStyle: { color: '#5E7CE0' }, symbol: 'circle', symbolSize: 6 },
-        { name: '已分配', type: 'line', data: timelineData.map((t) => t.allocated), itemStyle: { color: '#3AC295' }, symbol: 'circle', symbolSize: 6 },
-        { name: '可供应', type: 'line', data: timelineData.map((t) => t.supply), itemStyle: { color: '#E37D29' }, lineStyle: { type: 'dashed' }, symbol: 'circle', symbolSize: 6 },
-        { name: '缺口', type: 'line', data: timelineData.map((t) => t.gap), itemStyle: { color: '#DE504E' }, symbol: 'circle', symbolSize: 6, areaStyle: { color: 'rgba(222,80,78,0.1)' } },
+        { name: '已分配', type: 'line', data: timelineData.map((t) => t.allocated), itemStyle: { color: '#12B76A' }, symbol: 'circle', symbolSize: 6 },
+        { name: '可供应', type: 'line', data: timelineData.map((t) => t.supply), itemStyle: { color: '#F79009' }, lineStyle: { type: 'dashed' }, symbol: 'circle', symbolSize: 6 },
+        { name: '缺口', type: 'line', data: timelineData.map((t) => t.gap), itemStyle: { color: '#F04438' }, symbol: 'circle', symbolSize: 6, areaStyle: { color: 'rgba(240,68,56,0.1)' } },
       ],
     };
   })();
@@ -175,8 +175,8 @@ const GapAnalysis: React.FC = () => {
         return <Tag color={diff > 0 ? 'green' : diff < 0 ? 'red' : 'default'}>{diff > 0 ? `+${diff}%` : `${diff}%`}</Tag>;
       },
     },
-    { title: '当前缺口', dataIndex: 'current_gap', key: 'cgap', width: 100, render: (g: number) => <span style={{ color: g > 0 ? '#DE504E' : '#3AC295' }}>{g}</span> },
-    { title: '供应后缺口', dataIndex: 'supply_gap', key: 'sgap', width: 110, render: (g: number) => <span style={{ color: g > 0 ? '#DE504E' : '#3AC295' }}>{g}</span> },
+    { title: '当前缺口', dataIndex: 'current_gap', key: 'cgap', width: 100, render: (g: number) => <span style={{ color: g > 0 ? '#F04438' : '#12B76A' }}>{g}</span> },
+    { title: '供应后缺口', dataIndex: 'supply_gap', key: 'sgap', width: 110, render: (g: number) => <span style={{ color: g > 0 ? '#F04438' : '#12B76A' }}>{g}</span> },
   ];
 
   return (
@@ -187,18 +187,18 @@ const GapAnalysis: React.FC = () => {
       />
       <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', height: isMobile ? 'auto' : 'calc(100vh - 200px)', gap: 0 }}>
         {/* 左侧筛选区 — 窄屏改为顶部整行 */}
-        <div style={{ width: isMobile ? '100%' : 240, flexShrink: 0, borderRight: isMobile ? 'none' : '1px solid #DFE1E6', paddingRight: isMobile ? 0 : 16, overflow: 'auto' }}>
+        <div style={{ width: isMobile ? '100%' : 240, flexShrink: 0, borderRight: isMobile ? 'none' : '1px solid #EAECF0', paddingRight: isMobile ? 0 : 16, overflow: 'auto' }}>
           <Card size="small" title="筛选条件" style={{ marginBottom: 12 }}>
             <Space direction="vertical" style={{ width: '100%' }} size="middle">
               <div>
-                <div style={{ fontSize: 12, marginBottom: 4, color: '#575D6C' }}>维度</div>
+                <div style={{ fontSize: 12, marginBottom: 4, color: '#475467' }}>维度</div>
                 <Radio.Group value={dimension} onChange={(e) => handleDimensionChange(e.target.value)} size="small">
                   <Radio.Button value="business">业务级</Radio.Button>
                   <Radio.Button value="sub_process">子流程级</Radio.Button>
                 </Radio.Group>
               </div>
               <div>
-                <div style={{ fontSize: 12, marginBottom: 4, color: '#575D6C' }}>场景</div>
+                <div style={{ fontSize: 12, marginBottom: 4, color: '#475467' }}>场景</div>
                 <Radio.Group value={scenario} onChange={(e) => handleScenarioChange(e.target.value)} size="small">
                   <Space direction="vertical">
                     <Radio value="current">当前资源</Radio>
@@ -208,7 +208,7 @@ const GapAnalysis: React.FC = () => {
                 </Radio.Group>
               </div>
               <div>
-                <div style={{ fontSize: 12, marginBottom: 4, color: '#575D6C' }}>来源</div>
+                <div style={{ fontSize: 12, marginBottom: 4, color: '#475467' }}>来源</div>
                 <Select
                   style={{ width: '100%' }}
                   size="small"
@@ -218,7 +218,7 @@ const GapAnalysis: React.FC = () => {
                 />
               </div>
               <div>
-                <div style={{ fontSize: 12, marginBottom: 4, color: '#575D6C' }}>日期</div>
+                <div style={{ fontSize: 12, marginBottom: 4, color: '#475467' }}>日期</div>
                 <DatePicker
                   size="small"
                   style={{ width: '100%' }}

@@ -353,9 +353,9 @@ const SpecList: React.FC = () => {
         draggable: true,
         force: { repulsion: 200, gravity: 0.1, edgeLength: [120, 200] },
         data: nodes,
-        links: links.map((l) => ({ ...l, label: { show: true, fontSize: 10 } })),
+        links: links.map((l) => ({ ...l, label: { show: true, fontSize: 11 } })),
         lineStyle: { color: '#5E7CE0', curveness: 0.2, width: 2 },
-        label: { show: true, fontSize: 10 },
+        label: { show: true, fontSize: 11 },
         edgeSymbol: ['none', 'arrow'],
         edgeSymbolSize: 8,
       }],
@@ -459,7 +459,7 @@ const SpecList: React.FC = () => {
                                       <Space size={[2, 2]}>
                                         {r.path.map((spec, i) => (
                                           <span key={i}>
-                                            {i > 0 && <span style={{ color: '#575D6C', margin: '0 2px' }}>→</span>}
+                                            {i > 0 && <span style={{ color: '#475467', margin: '0 2px' }}>→</span>}
                                             <Tag color={i === 0 ? 'blue' : i === r.path.length - 1 ? 'green' : 'default'}>{spec}</Tag>
                                           </span>
                                         ))}

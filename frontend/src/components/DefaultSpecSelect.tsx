@@ -37,7 +37,7 @@ function loadAllSpecs(): Promise<Spec[]> {
 }
 
 const INVALID_STYLE = {
-  border: '1px solid #ff4d4f',
+  border: '1px solid #F04438',
   background: '#fff1f0',
   borderRadius: 6,
 };

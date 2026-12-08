@@ -119,7 +119,7 @@ const SupplyList: React.FC = () => {
 
   const columns: ColumnsType<Supply> = [
     { title: 'Region', dataIndex: 'region_name', key: 'region_name', width: 150 },
-    { title: '规格', dataIndex: 'spec', key: 'spec', width: 180, render: (s: string) => <span style={{ color: '#1890ff' }}>{s}</span> },
+    { title: '规格', dataIndex: 'spec', key: 'spec', width: 180, render: (s: string) => <span style={{ color: '#5E7CE0' }}>{s}</span> },
     { title: '可供应数量', dataIndex: 'available_quantity', key: 'available_quantity', width: 120 },
     { title: '供应日期', dataIndex: 'supply_date', key: 'supply_date', width: 120, sorter: (a, b) => (a.supply_date || '').localeCompare(b.supply_date || ''), render: (d: string) => d || '-' },
     { title: '创建时间', dataIndex: 'created_at', key: 'created_at', width: 180, render: (v: string) => v ? new Date(v).toLocaleString() : '-' },
@@ -234,7 +234,7 @@ const SupplyList: React.FC = () => {
         style={{ marginTop: 16 }}
         items={[{
           key: 'impact',
-          label: <span><ThunderboltOutlined style={{ marginRight: 8, color: '#1890ff' }} />供应影响预览</span>,
+          label: <span><ThunderboltOutlined style={{ marginRight: 8, color: '#5E7CE0' }} />供应影响预览</span>,
           children: (
             <div>
               <Card size="small" style={{ marginBottom: 12 }}>

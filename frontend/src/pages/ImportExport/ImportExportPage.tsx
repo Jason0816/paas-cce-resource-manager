@@ -334,13 +334,13 @@ const ImportExportPage: React.FC = () => {
         <Card title="差异对比结果" style={{ marginTop: 16 }}>
           <Row gutter={12} style={{ marginBottom: 16 }}>
             <Col xs={12} sm={6}>
-              <Card size="small" style={{ borderColor: '#3AC295' }}>
-                <Statistic title="新增" value={diffData.new_count} valueStyle={{ color: '#3AC295', fontSize: 24 }} />
+              <Card size="small" style={{ borderColor: '#12B76A' }}>
+                <Statistic title="新增" value={diffData.new_count} valueStyle={{ color: '#12B76A', fontSize: 24 }} />
               </Card>
             </Col>
             <Col xs={12} sm={6}>
-              <Card size="small" style={{ borderColor: '#E37D29' }}>
-                <Statistic title="变更" value={diffData.changed_count} valueStyle={{ color: '#E37D29', fontSize: 24 }} />
+              <Card size="small" style={{ borderColor: '#F79009' }}>
+                <Statistic title="变更" value={diffData.changed_count} valueStyle={{ color: '#F79009', fontSize: 24 }} />
               </Card>
             </Col>
             <Col xs={12} sm={6}>
@@ -372,7 +372,7 @@ const ImportExportPage: React.FC = () => {
                       ]}
                       pagination={{ pageSize: 10 }}
                     />
-                  ) : <div style={{ color: '#575D6C', padding: 16, textAlign: 'center' }}>无新增记录</div>,
+                  ) : <div style={{ color: '#475467', padding: 16, textAlign: 'center' }}>无新增记录</div>,
                 },
                 {
                   key: 'changed',
@@ -397,7 +397,7 @@ const ImportExportPage: React.FC = () => {
                       ]}
                       pagination={{ pageSize: 10 }}
                     />
-                  ) : <div style={{ color: '#575D6C', padding: 16, textAlign: 'center' }}>无变更记录</div>,
+                  ) : <div style={{ color: '#475467', padding: 16, textAlign: 'center' }}>无变更记录</div>,
                 },
                 {
                   key: 'unchanged',
@@ -412,7 +412,7 @@ const ImportExportPage: React.FC = () => {
                       ]}
                       pagination={{ pageSize: 10 }}
                     />
-                  ) : <div style={{ color: '#575D6C', padding: 16, textAlign: 'center' }}>无重复记录</div>,
+                  ) : <div style={{ color: '#475467', padding: 16, textAlign: 'center' }}>无重复记录</div>,
                 },
               ]}
             />
