@@ -7,7 +7,8 @@
 import logging
 from datetime import datetime, timedelta
 from database import SessionLocal, transaction
-from models.sync_snapshot import SyncSnapshot
+from models.sync_snapshot import SyncSnapshot, SyncSnapshotNodePool
+from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +17,12 @@ DEFAULT_RETENTION_DAYS = 90
 
 
 def cleanup_old_snapshots(retention_days: int = DEFAULT_RETENTION_DAYS) -> int:
-    """删除超过保留期限的快照数据（CASCADE 自动删除关联的 SyncSnapshotNodePool）。
+    """删除超过保留期限的快照及其明细。
+
+    注意：不能依赖外键 CASCADE。
+    - SQLite 默认不开启外键（PRAGMA foreign_keys=0）
+    - bulk delete 也会绕过 ORM 的 cascade 配置
+    所以这里先按 snapshot_id 显式删明细，再删快照本身。
 
     Args:
         retention_days: 保留天数，默认 90 天
@@ -28,17 +34,47 @@ def cleanup_old_snapshots(retention_days: int = DEFAULT_RETENTION_DAYS) -> int:
     db = SessionLocal()
     try:
         with transaction(db):
-            count = db.query(SyncSnapshot).filter(
-                SyncSnapshot.sync_time < cutoff
-            ).delete(synchronize_session="fetch")
-            if count > 0:
+            expired_ids = [
+                row[0] for row in db.query(SyncSnapshot.id).filter(
+                    SyncSnapshot.sync_time < cutoff
+                ).all()
+            ]
+            count = 0
+            if expired_ids:
+                db.query(SyncSnapshotNodePool).filter(
+                    SyncSnapshotNodePool.snapshot_id.in_(expired_ids)
+                ).delete(synchronize_session=False)
+                count = db.query(SyncSnapshot).filter(
+                    SyncSnapshot.id.in_(expired_ids)
+                ).delete(synchronize_session=False)
                 logger.info(f"[Cleanup] 清理了 {count} 条过期快照 (早于 {cutoff.isoformat()})")
+
+            # 顺带回收历史上因旧逻辑残留的孤儿明细
+            orphans = cleanup_orphan_details(db)
+
+        if orphans:
+            logger.info(f"[Cleanup] 回收孤儿明细 {orphans} 条")
         return count
     except Exception as e:
         logger.error(f"[Cleanup] 清理快照失败: {e}")
         return 0
     finally:
         db.close()
+
+
+def cleanup_orphan_details(db: Session, commit: bool = False) -> int:
+    """删除 snapshot_id 指向已不存在的快照的明细行（历史遗留数据）。
+
+    Args:
+        db: 数据库会话
+        commit: 是否由本函数提交；在事务上下文里调用时传 False，交给外层提交
+    """
+    snapshot_ids = db.query(SyncSnapshot.id)
+    orphan_filter = ~SyncSnapshotNodePool.snapshot_id.in_(snapshot_ids)
+    deleted = db.query(SyncSnapshotNodePool).filter(orphan_filter).delete(synchronize_session=False)
+    if commit and deleted:
+        db.commit()
+    return deleted
 
 
 def get_snapshot_stats() -> dict:

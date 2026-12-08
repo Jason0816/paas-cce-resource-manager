@@ -10,11 +10,25 @@ logger = logging.getLogger(__name__)
 
 
 def log_operation(db: Session, operation: str, target_type: str, target_id: int | None = None, detail: str | None = None):
-    """记录审计日志（仅 flush，由调用方负责 commit）"""
+    """记录审计日志。
+
+    ⚠️ 这里必须自己处理提交：会话关闭（get_db 的 finally）会回滚未提交的事务。
+    绝大多数调用点是「先 db.commit() 业务数据，再记审计」，此时会话里没有其他待提交
+    改动，直接提交这条审计即可；少数调用点（如定时同步的 with transaction）是在业务
+    事务内部记日志，此时存在待提交改动，交给调用方一起提交，避免把半截事务提前落库。
+    """
     logger.info("log_operation: operation=%s, target_type=%s, target_id=%s", operation, target_type, target_id)
+
+    # 记账前先看会话里是否还有其它未提交的改动
+    has_pending_changes = bool(db.new or db.dirty or db.deleted)
+
     log = AuditLog(operation=operation, target_type=target_type, target_id=target_id, detail=detail)
     db.add(log)
     db.flush()
+
+    if not has_pending_changes:
+        # 只有审计这一条需要落库 → 立即提交，避免随会话关闭被回滚
+        db.commit()
 
 
 def get_logs(
