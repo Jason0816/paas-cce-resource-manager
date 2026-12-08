@@ -9,6 +9,7 @@ import {
   BusinessesTrendResponse,
   SpecsTrendResponse,
   SpecDistributionTrend,
+  TrendQueryParams,
 } from '../types/sync';
 
 export const syncHistoryApi = {
@@ -19,19 +20,13 @@ export const syncHistoryApi = {
     end_time?: string;
   }) => apiClient.get<RegionTrendItem[]>('/sync-history/region', { params }),
 
-  /** 节点池汇总趋势（全量，按区域聚合） */
-  getNodePoolsTrend: (params: {
-    region_id: number;
-    start_time?: string;
-    end_time?: string;
-  }) => apiClient.get<NodePoolsTrendResponse>('/sync-history/node-pools', { params }),
+  /** 节点池汇总趋势（支持粒度聚合 / 过滤 / 排序 / 分页） */
+  getNodePoolsTrend: (params: TrendQueryParams & { spec?: string; cluster?: string }) =>
+    apiClient.get<NodePoolsTrendResponse>('/sync-history/node-pools', { params }),
 
-  /** 业务汇总趋势（全量，按区域聚合） */
-  getBusinessesTrend: (params: {
-    region_id: number;
-    start_time?: string;
-    end_time?: string;
-  }) => apiClient.get<BusinessesTrendResponse>('/sync-history/businesses', { params }),
+  /** 业务汇总趋势（支持粒度聚合 / 过滤 / 排序 / 分页） */
+  getBusinessesTrend: (params: TrendQueryParams & { business?: string; split_type?: boolean; resource_type?: 'ALL' | 'CPU' | 'AI' }) =>
+    apiClient.get<BusinessesTrendResponse>('/sync-history/businesses', { params }),
 
   /** 单节点池趋势（legacy，保留兼容） */
   getNodePoolTrend: (params: {
@@ -49,12 +44,9 @@ export const syncHistoryApi = {
     end_time?: string;
   }) => apiClient.get<BusinessTrendItem[]>('/sync-history/business', { params }),
 
-  /** 规格汇总趋势（全量，按区域聚合） */
-  getSpecsTrend: (params: {
-    region_id: number;
-    start_time?: string;
-    end_time?: string;
-  }) => apiClient.get<SpecsTrendResponse>('/sync-history/specs', { params }),
+  /** 规格汇总趋势（支持粒度聚合 / 过滤 / 排序 / 分页） */
+  getSpecsTrend: (params: TrendQueryParams & { type?: string }) =>
+    apiClient.get<SpecsTrendResponse>('/sync-history/specs', { params }),
 
   /** 规格分布明细 */
   getSpecDistribution: (params: {

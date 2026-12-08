@@ -30,3 +30,8 @@ if (!window.matchMedia) {
     },
   });
 }
+
+// jsdom 没有实现 scrollIntoView，而表格高亮定位会用到它
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {};
+}

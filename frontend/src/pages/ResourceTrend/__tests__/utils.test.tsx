@@ -103,18 +103,18 @@ const computeChangeRecords = (row: TestRow, timePoints: string[]): ChangeRecord[
 };
 
 const TREND_GREEN_SCALE = [
-  'rgba(58,194,149,0.08)',
-  'rgba(58,194,149,0.16)',
-  'rgba(58,194,149,0.24)',
-  'rgba(58,194,149,0.32)',
-  'rgba(58,194,149,0.40)',
+  'rgba(18,183,106,0.08)',
+  'rgba(18,183,106,0.16)',
+  'rgba(18,183,106,0.24)',
+  'rgba(18,183,106,0.32)',
+  'rgba(18,183,106,0.40)',
 ];
 const TREND_RED_SCALE = [
-  'rgba(222,80,78,0.08)',
-  'rgba(222,80,78,0.16)',
-  'rgba(222,80,78,0.24)',
-  'rgba(222,80,78,0.32)',
-  'rgba(222,80,78,0.40)',
+  'rgba(240,68,56,0.08)',
+  'rgba(240,68,56,0.16)',
+  'rgba(240,68,56,0.24)',
+  'rgba(240,68,56,0.32)',
+  'rgba(240,68,56,0.40)',
 ];
 
 const getTrendColor = (delta: number, maxAbsDelta: number): string => {
@@ -153,11 +153,11 @@ const Sparkline: React.FC<{ data: number[]; width?: number; height?: number }> =
   const lastX = padX + ((data.length - 1) / Math.max(data.length - 1, 1)) * (width - 2 * padX);
   const areaPath = `M${firstX},${height} L${points.join(' L')} L${lastX},${height} Z`;
   const isUp = data[data.length - 1] >= data[0];
-  const color = isUp ? '#3AC295' : '#DE504E';
+  const color = isUp ? '#12B76A' : '#F04438';
 
   return (
     <svg width={width} height={height} style={{ display: 'block', margin: '0 auto' }}>
-      <path d={areaPath} fill={isUp ? 'rgba(58,194,149,0.12)' : 'rgba(222,80,78,0.10)'} />
+      <path d={areaPath} fill={isUp ? 'rgba(18,183,106,0.12)' : 'rgba(240,68,56,0.10)'} />
       <path d={linePath} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
@@ -394,13 +394,13 @@ describe('Sparkline', () => {
   it('上升趋势用绿色', () => {
     const { container } = render(<Sparkline data={[1, 5]} />);
     const line = container.querySelectorAll('path')[1];
-    expect(line.getAttribute('stroke')).toBe('#3AC295');
+    expect(line.getAttribute('stroke')).toBe('#12B76A');
   });
 
   it('下降趋势用红色', () => {
     const { container } = render(<Sparkline data={[5, 1]} />);
     const line = container.querySelectorAll('path')[1];
-    expect(line.getAttribute('stroke')).toBe('#DE504E');
+    expect(line.getAttribute('stroke')).toBe('#F04438');
   });
 
   it('支持自定义宽高', () => {
