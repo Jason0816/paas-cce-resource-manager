@@ -613,5 +613,267 @@ class TestEdgeCases(SyncHistoryTestBase):
         self.assertEqual(history[0]["node_count"], 10)
 
 
+
+# ════════════════════════════════════════════════════════════
+# 趋势接口的粒度聚合 / 过滤 / 排序 / 分页
+# ════════════════════════════════════════════════════════════
+
+class TestTrendAggregationAndPaging(SyncHistoryTestBase):
+    """覆盖新增的 granularity / 过滤 / 排序 / 分页参数"""
+
+    def _setup_multi(self):
+        """同一天两个快照 + 次日一个快照；pool-a 有变化，pool-b 恒为 0"""
+        region = self._create_region()
+        cluster = self._create_cluster(region.id, "C1")
+        p1 = self._create_node_pool(cluster.id, "pool-a", "GPU-A")
+        p2 = self._create_node_pool(cluster.id, "pool-b", "CPU-B")
+
+        s1 = self._create_snapshot(region.id, datetime(2025, 6, 15, 2, 0, 0))
+        s2 = self._create_snapshot(region.id, datetime(2025, 6, 15, 18, 0, 0))
+        s3 = self._create_snapshot(region.id, datetime(2025, 6, 16, 2, 0, 0))
+
+        self._create_snapshot_detail(s1.id, p1.id, "pool-a", "C1", 10, "GPU-A")
+        self._create_snapshot_detail(s2.id, p1.id, "pool-a", "C1", 12, "GPU-A")
+        self._create_snapshot_detail(s3.id, p1.id, "pool-a", "C1", 12, "GPU-A")
+        for snap in (s1, s2, s3):
+            self._create_snapshot_detail(snap.id, p2.id, "pool-b", "C1", 0, "CPU-B")
+
+        self.db.commit()
+        return region
+
+    # ── 粒度聚合 ──
+    def test_raw_is_default_and_keeps_every_snapshot(self):
+        region = self._setup_multi()
+        data = self._call(get_node_pools_trend, region_id=region.id)["data"]
+        self.assertEqual(len(data["time_points"]), 3)
+        self.assertEqual(data["granularity"], "raw")
+
+    def test_day_granularity_keeps_last_snapshot_of_day(self):
+        region = self._setup_multi()
+        data = self._call(get_node_pools_trend, region_id=region.id, granularity="day")["data"]
+        self.assertEqual(len(data["time_points"]), 2)  # 6-15 / 6-16
+        pool_a = [p for p in data["node_pools"] if p["node_pool_name"] == "pool-a"][0]
+        # 6-15 当天两个快照 10/12，聚合后取最后一个 → 12
+        self.assertEqual([h["node_count"] for h in pool_a["history"]], [12, 12])
+
+    def test_month_granularity_single_bucket(self):
+        region = self._setup_multi()
+        data = self._call(get_node_pools_trend, region_id=region.id, granularity="month")["data"]
+        self.assertEqual(len(data["time_points"]), 1)
+
+    def test_invalid_granularity_falls_back_to_raw(self):
+        region = self._setup_multi()
+        data = self._call(get_node_pools_trend, region_id=region.id, granularity="hour")["data"]
+        self.assertEqual(len(data["time_points"]), 3)
+
+    # ── 过滤 ──
+    def test_search_filter(self):
+        region = self._setup_multi()
+        data = self._call(get_node_pools_trend, region_id=region.id, search="pool-a")["data"]
+        self.assertEqual(len(data["node_pools"]), 1)
+        self.assertEqual(data["node_pools"][0]["node_pool_name"], "pool-a")
+        self.assertEqual(data["total"], 1)
+        self.assertEqual(data["total_all"], 2)
+
+    def test_hide_idle_filter(self):
+        region = self._setup_multi()
+        data = self._call(get_node_pools_trend, region_id=region.id, hide_idle=True)["data"]
+        self.assertEqual([p["node_pool_name"] for p in data["node_pools"]], ["pool-a"])
+
+    def test_change_type_filter(self):
+        region = self._setup_multi()
+        expand = self._call(get_node_pools_trend, region_id=region.id, change_type="expand")["data"]
+        self.assertEqual([p["node_pool_name"] for p in expand["node_pools"]], ["pool-a"])
+        none = self._call(get_node_pools_trend, region_id=region.id, change_type="none")["data"]
+        self.assertEqual([p["node_pool_name"] for p in none["node_pools"]], ["pool-b"])
+
+    def test_spec_filter(self):
+        region = self._setup_multi()
+        data = self._call(get_node_pools_trend, region_id=region.id, spec="GPU-A")["data"]
+        self.assertEqual([p["node_pool_name"] for p in data["node_pools"]], ["pool-a"])
+
+    # ── 排序 + 分页 ──
+    def test_sort_by_last_desc(self):
+        region = self._setup_multi()
+        data = self._call(get_node_pools_trend, region_id=region.id,
+                          sort_key="last", sort_order="desc")["data"]
+        self.assertEqual(data["node_pools"][0]["node_pool_name"], "pool-a")
+
+    def test_pagination_returns_slice_and_total(self):
+        region = self._setup_multi()
+        data = self._call(get_node_pools_trend, region_id=region.id,
+                          page=2, page_size=1)["data"]
+        self.assertEqual(len(data["node_pools"]), 1)
+        self.assertEqual(data["total"], 2)   # 过滤后总数
+        self.assertEqual(data["total_all"], 2)
+        self.assertEqual(data["page"], 2)
+
+    def test_pagination_beyond_last_page_is_empty(self):
+        region = self._setup_multi()
+        data = self._call(get_node_pools_trend, region_id=region.id,
+                          page=5, page_size=1)["data"]
+        self.assertEqual(data["node_pools"], [])
+
+    # ── 下拉选项 ──
+    def test_facets_are_unfiltered(self):
+        region = self._setup_multi()
+        data = self._call(get_node_pools_trend, region_id=region.id, spec="GPU-A")["data"]
+        # 即使只看 GPU-A，规格下拉仍应包含 CPU-B
+        self.assertIn("CPU-B", data["facets"]["specs"])
+        self.assertIn("GPU-A", data["facets"]["specs"])
+
+
+    def test_changed_only_drops_unchanged_time_points(self):
+        """整表无变化的时间点会被裁掉"""
+        region = self._setup_multi()
+        data = self._call(get_node_pools_trend, region_id=region.id, changed_only=True)["data"]
+        # 6-15 02:00(10/0) → 6-15 18:00(12/0) → 6-16 02:00(12/0)，最后一个点整表无变化
+        self.assertEqual(len(data["time_points"]), 2)
+        for row in data["node_pools"]:
+            self.assertEqual(len(row["history"]), 2)
+
+    def test_changed_only_keeps_first_point(self):
+        """即使首点之后全无变化，也至少保留一个时间点"""
+        region = self._create_region()
+        cluster = self._create_cluster(region.id, "C1")
+        pool = self._create_node_pool(cluster.id, "steady", "CPU-X")
+        for day in (15, 16, 17):
+            snap = self._create_snapshot(region.id, datetime(2025, 6, day, 2, 0, 0))
+            self._create_snapshot_detail(snap.id, pool.id, "steady", "C1", 5, "CPU-X")
+        self.db.commit()
+
+        data = self._call(get_node_pools_trend, region_id=region.id, changed_only=True)["data"]
+        self.assertEqual(len(data["time_points"]), 1)
+        self.assertEqual(data["node_pools"][0]["history"][0]["node_count"], 5)
+
+
+class TestSpecsTrendFilters(SyncHistoryTestBase):
+    def test_type_filter_and_facets(self):
+        self._setup_full_scene()
+        region = self.db.query(Region).first()
+
+        data = self._call(get_specs_trend, region_id=region.id, type="GPU")["data"]
+        self.assertEqual([s["spec"] for s in data["specs"]], ["GPU-T4"])
+        self.assertEqual(data["total"], 1)
+        self.assertEqual(data["total_all"], 3)
+        # 类型下拉选项不受当前筛选影响
+        self.assertEqual(data["facets"]["types"], ["CPU", "GPU"])
+
+    def test_pagination_on_specs(self):
+        self._setup_full_scene()
+        region = self.db.query(Region).first()
+
+        data = self._call(get_specs_trend, region_id=region.id, page=1, page_size=2)["data"]
+        self.assertEqual(len(data["specs"]), 2)
+        self.assertEqual(data["total"], 3)
+
+
+# ════════════════════════════════════════════════════════════
+# 业务维度：通算 / 智算 拆分
+# ════════════════════════════════════════════════════════════
+
+class TestBusinessSplitByType(SyncHistoryTestBase):
+    def _setup_biz(self):
+        region = self._create_region()
+        cluster = self._create_cluster(region.id, "C1")
+        cpu_pool = self._create_node_pool(cluster.id, "cpu-pool", "CPU-A")
+        gpu_pool = self._create_node_pool(cluster.id, "gpu-pool", "GPU-G")
+        biz = self._create_business("OD")
+        self._create_spec("CPU-A", "CPU")
+        self._create_spec("GPU-G", "GPU", card_model="T4", card_count=4)
+
+        snap = self._create_snapshot(region.id, datetime(2025, 6, 15, 2, 0, 0))
+        self._create_snapshot_detail(snap.id, cpu_pool.id, "cpu-pool", "C1", 10, "CPU-A", [biz.id])
+        self._create_snapshot_detail(snap.id, gpu_pool.id, "gpu-pool", "C1", 3, "GPU-G", [biz.id])
+        self.db.commit()
+        return region
+
+    def test_split_false_keeps_single_row(self):
+        region = self._setup_biz()
+        data = self._call(get_businesses_trend, region_id=region.id)["data"]
+        self.assertEqual(len(data["businesses"]), 1)
+        self.assertEqual(data["businesses"][0]["history"][0]["node_count"], 13)
+        self.assertEqual(data["businesses"][0]["resource_type"], "ALL")
+
+    def test_split_returns_cpu_and_ai_rows(self):
+        region = self._setup_biz()
+        data = self._call(get_businesses_trend, region_id=region.id, split_type=True)["data"]
+        rows = data["businesses"]
+        self.assertEqual(len(rows), 2)
+        by_type = {r["resource_type"]: r for r in rows}
+        self.assertEqual(by_type["CPU"]["history"][0]["node_count"], 10)
+        self.assertEqual(by_type["AI"]["history"][0]["node_count"], 3)
+
+    def test_ai_row_carries_total_cards(self):
+        region = self._setup_biz()
+        data = self._call(get_businesses_trend, region_id=region.id, split_type=True)["data"]
+        ai = [r for r in data["businesses"] if r["resource_type"] == "AI"][0]
+        # 3 台 × 4 卡/台
+        self.assertEqual(ai["cards"], [12])
+
+    def test_resource_type_filter(self):
+        region = self._setup_biz()
+        data = self._call(get_businesses_trend, region_id=region.id,
+                          split_type=True, resource_type="AI")["data"]
+        self.assertEqual([r["resource_type"] for r in data["businesses"]], ["AI"])
+
+    def test_no_empty_ai_row(self):
+        """只有通算资源的业务不应凭空多出一条 0 的智算行"""
+        region = self._create_region()
+        cluster = self._create_cluster(region.id, "C1")
+        pool = self._create_node_pool(cluster.id, "cpu-only", "CPU-A")
+        biz = self._create_business("纯通算")
+        self._create_spec("CPU-A", "CPU")
+        snap = self._create_snapshot(region.id, datetime(2025, 6, 15, 2, 0, 0))
+        self._create_snapshot_detail(snap.id, pool.id, "cpu-only", "C1", 6, "CPU-A", [biz.id])
+        self.db.commit()
+
+        data = self._call(get_businesses_trend, region_id=region.id, split_type=True)["data"]
+        self.assertEqual([r["resource_type"] for r in data["businesses"]], ["CPU"])
+
+    def test_facets_list_resource_types(self):
+        region = self._setup_biz()
+        data = self._call(get_businesses_trend, region_id=region.id, split_type=True)["data"]
+        self.assertEqual(data["facets"]["resource_types"], ["CPU", "AI"])
+
+
+    def test_ai_row_has_spec_breakdown(self):
+        region = self._setup_biz()
+        data = self._call(get_businesses_trend, region_id=region.id, split_type=True)["data"]
+        ai = [r for r in data["businesses"] if r["resource_type"] == "AI"][0]
+        self.assertEqual(len(ai["spec_breakdown"]), 1)
+        item = ai["spec_breakdown"][0]
+        self.assertEqual(item["spec"], "GPU-G")
+        self.assertEqual(item["card_model"], "T4")
+        self.assertEqual(item["card_count"], 4)
+        self.assertEqual(item["history"][0]["node_count"], 3)
+        self.assertEqual(item["cards"], [12])
+
+    def test_breakdown_covers_all_ai_specs(self):
+        """一个业务混用 GPU 与 NPU 时，明细要按规格分别列出"""
+        region = self._create_region()
+        cluster = self._create_cluster(region.id, "C1")
+        gpu_pool = self._create_node_pool(cluster.id, "gpu-pool", "GPU-A")
+        npu_pool = self._create_node_pool(cluster.id, "npu-pool", "NPU-B")
+        biz = self._create_business("混合")
+        self._create_spec("GPU-A", "GPU", card_model="T4", card_count=2)
+        self._create_spec("NPU-B", "NPU", card_model="910B", card_count=8)
+
+        snap = self._create_snapshot(region.id, datetime(2025, 6, 15, 2, 0, 0))
+        self._create_snapshot_detail(snap.id, gpu_pool.id, "gpu-pool", "C1", 5, "GPU-A", [biz.id])
+        self._create_snapshot_detail(snap.id, npu_pool.id, "npu-pool", "C1", 3, "NPU-B", [biz.id])
+        self.db.commit()
+
+        data = self._call(get_businesses_trend, region_id=region.id, split_type=True)["data"]
+        ai = [r for r in data["businesses"] if r["resource_type"] == "AI"][0]
+        self.assertEqual(len(ai["spec_breakdown"]), 2)
+        # 按最终节点数倒序：5 台的 GPU 在前
+        self.assertEqual([b["spec"] for b in ai["spec_breakdown"]], ["GPU-A", "NPU-B"])
+        self.assertEqual([b["cards"][0] for b in ai["spec_breakdown"]], [10, 24])
+        # 汇总卡数 = 10 + 24
+        self.assertEqual(ai["cards"], [34])
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
